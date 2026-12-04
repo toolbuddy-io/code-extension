@@ -134,9 +134,9 @@ Coordinate conventions in the normalized model:
 - **CodeAndWeb TexturePacker JSON** stores rotated regions **90° clockwise**, which equals **270° counter-clockwise**:
   - `rotated: false` → `0`, `rotated: true` → `270`.
 - **Sparrow / Starling XML** (Adobe Animate / Starling / Phaser / HaxeFlixel) stores `rotated="true"` regions **90° clockwise**, which equals **270° counter-clockwise**:
-  - omitted or `rotated="false"` → `0`, `rotated="true"` → `270`; `width` and `height` attributes give the unrotated dimensions; `frameX`/`frameY` are negative top-down trim offsets (`offsetX = -frameX`, `offsetY = -frameY`).
+  - omitted or `rotated="false"` → `0`, `rotated="true"` → `270`; `width` and `height` attributes describe the region as stored on the page (so when `rotated="true"`, unrotated `width`/`height` are `(height, width)`); `frameX`/`frameY` are negative top-down trim offsets (`offsetX = -frameX`, `offsetY = -frameY`).
 - **Cocos2d / TexturePacker PLIST** stores `rotated` (format 2) or `textureRotated` (format 3) `<true/>` regions **90° clockwise**, which equals **270° counter-clockwise**:
-  - `<false/>` or omitted → `0`, `<true/>` → `270`; `frame`/`textureRect` sizes give the unrotated dimensions; trim offsets come from `sourceColorRect.x/y` when present or `(sourceSize - size)/2 ± offset`.
+  - `<false/>` or omitted → `0`, `<true/>` → `270`; unrotated trimmed dimensions come from `spriteSize` (format 3) or `sourceColorRect` size (format 2), falling back to `textureRect`/`frame` size (swapped when rotated); trim offsets come from `sourceColorRect.x/y` when present or `(sourceSize - size)/2 ± offset`.
 - **Packed rectangle on the page**: for `90` and `270`, the packed rectangle on the sheet is `height` pixels wide by `width` pixels tall; for `0` and `180`, it is `width` by `height`.
 - **Cross-format conversion**: converting a region whose rotation cannot be represented in the target format without re-packing (e.g. libGDX `rotate: 90` or `180` → TexturePacker JSON, or `180`/`270` → libGDX 3.x) throws an `Error` with `err.code === "ROTATION_NOT_REPRESENTABLE"`. Converting `0` works in all formats, and TexturePacker / Sparrow / Cocos `270` converts cleanly to libGDX 4.x (`rotate: 270`) and TexturePacker JSON (`rotated: true`).
 

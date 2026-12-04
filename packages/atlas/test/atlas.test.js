@@ -642,73 +642,248 @@ function createAsymmetricSprite4x3() {
   return png;
 }
 
+function escapeXmlTest(value) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+// Mirrors ToolBuddy's buildXmlAtlas writer (frames[].width/height = packed page rect size).
+function buildToolBuddyXmlAtlas(result, imageNames) {
+  const lines = ['<?xml version="1.0" encoding="UTF-8"?>'];
+
+  for (const [atlasIndex, atlas] of result.atlases.entries()) {
+    lines.push(`<TextureAtlas imagePath="${escapeXmlTest(imageNames[atlasIndex] ?? "")}">`);
+    for (const frame of atlas.frames) {
+      const attributes = [
+        `name="${escapeXmlTest(frame.exportKey)}"`,
+        `x="${frame.x}"`,
+        `y="${frame.y}"`,
+        `width="${frame.width}"`,
+        `height="${frame.height}"`
+      ];
+      if (frame.trimmed) {
+        attributes.push(
+          `frameX="${-frame.sourceX}"`,
+          `frameY="${-frame.sourceY}"`,
+          `frameWidth="${frame.sourceWidth}"`,
+          `frameHeight="${frame.sourceHeight}"`
+        );
+      }
+      if (frame.rotated) {
+        attributes.push('rotated="true"');
+      }
+      lines.push(`  <SubTexture ${attributes.join(" ")}/>`);
+    }
+    lines.push("</TextureAtlas>");
+  }
+
+  return `${lines.join("\n")}\n`;
+}
+
+// Mirrors ToolBuddy's buildCocosFramePlistEntry / buildSingleAtlasCocosPlist writer.
+function buildToolBuddyCocosFramePlistEntry(frame, frameFileName) {
+  const textureRect = `{{${frame.x},${frame.y}},{${frame.width},${frame.height}}}`;
+  const spriteSize = `{${frame.sourceTrimWidth},${frame.sourceTrimHeight}}`;
+  const spriteSourceSize = `{${frame.sourceWidth},${frame.sourceHeight}}`;
+  const trimCenterX = frame.sourceX + frame.sourceTrimWidth / 2;
+  const trimCenterY = frame.sourceY + frame.sourceTrimHeight / 2;
+  const sourceCenterX = frame.sourceWidth / 2;
+  const sourceCenterY = frame.sourceHeight / 2;
+  const spriteOffsetX = trimCenterX - sourceCenterX;
+  const spriteOffsetY = sourceCenterY - trimCenterY;
+  const spriteOffset = `{${spriteOffsetX},${spriteOffsetY}}`;
+
+  return [
+    `<key>${escapeXmlTest(frameFileName)}</key>`,
+    "<dict>",
+    "  <key>spriteOffset</key>",
+    `  <string>${escapeXmlTest(spriteOffset)}</string>`,
+    "  <key>spriteSize</key>",
+    `  <string>${escapeXmlTest(spriteSize)}</string>`,
+    "  <key>spriteSourceSize</key>",
+    `  <string>${escapeXmlTest(spriteSourceSize)}</string>`,
+    "  <key>textureRect</key>",
+    `  <string>${escapeXmlTest(textureRect)}</string>`,
+    "  <key>textureRotated</key>",
+    frame.rotated ? "  <true/>" : "  <false/>",
+    "</dict>"
+  ].join("\n");
+}
+
+function buildToolBuddySingleAtlasCocosPlist(atlas, imageName) {
+  const frameEntries = atlas.frames
+    .map((frame) => buildToolBuddyCocosFramePlistEntry(frame, frame.exportKey))
+    .join("\n");
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    "<dict>",
+    "  <key>frames</key>",
+    "  <dict>",
+    frameEntries
+      .split("\n")
+      .map((line) => `    ${line}`)
+      .join("\n"),
+    "  </dict>",
+    "  <key>metadata</key>",
+    "  <dict>",
+    "    <key>format</key>",
+    "    <integer>3</integer>",
+    "    <key>size</key>",
+    `    <string>{${atlas.width},${atlas.height}}</string>`,
+    "    <key>textureFileName</key>",
+    `    <string>${escapeXmlTest(imageName)}</string>`,
+    "  </dict>",
+    "</dict>",
+    "</plist>"
+  ].join("\n");
+}
+
+function padSprite(core, originalWidth, originalHeight, offsetX, offsetY) {
+  const out = createBlankPng(originalWidth, originalHeight);
+  for (let y = 0; y < core.height; y++) {
+    for (let x = 0; x < core.width; x++) {
+      const [r, g, b, a] = getPixel(core, x, y);
+      setPixel(out, offsetX + x, offsetY + y, r, g, b, a);
+    }
+  }
+  return out;
+}
+
+function drawFrameOntoSheet(sheet, core, frame) {
+  if (frame.rotated) {
+    // ToolBuddy draws rotated frames with context.translate(x + width, y); context.rotate(Math.PI / 2)
+    // where frame.width = contentHeight and frame.height = contentWidth.
+    for (let sy = 0; sy < core.height; sy++) {
+      for (let sx = 0; sx < core.width; sx++) {
+        const [r, g, b, a] = getPixel(core, sx, sy);
+        const px = core.height - 1 - sy;
+        const py = sx;
+        setPixel(sheet, frame.x + px, frame.y + py, r, g, b, a);
+      }
+    }
+  } else {
+    for (let sy = 0; sy < core.height; sy++) {
+      for (let sx = 0; sx < core.width; sx++) {
+        const [r, g, b, a] = getPixel(core, sx, sy);
+        setPixel(sheet, frame.x + sx, frame.y + sy, r, g, b, a);
+      }
+    }
+  }
+}
+
 function createSyntheticPageForXmlAndPlist() {
   const plain = createAsymmetricSprite4x3(); // 4x3
-  const trimmedCore = createAsymmetricSprite4x3(); // 4x3 inside 8x7 at offset (2, 3)
-  const trimmedOriginal = createBlankPng(8, 7);
-  for (let y = 0; y < trimmedCore.height; y++) {
-    for (let x = 0; x < trimmedCore.width; x++) {
-      const [r, g, b, a] = getPixel(trimmedCore, x, y);
-      setPixel(trimmedOriginal, 2 + x, 3 + y, r, g, b, a);
-    }
-  }
+  const trimmedCore = createAsymmetricSprite4x3(); // 4x3 inside 8x7 at (2, 3)
+  const trimmedOriginal = padSprite(trimmedCore, 8, 7, 2, 3);
   const rotatedOriginal = createAsymmetricSprite3x5(); // 3x5
+  // Odd trimmed 3x5 inside even 8x8 at (2, 1) -> spriteOffset = {-0.5, 0.5}
+  const rotatedTrimmedCore = createAsymmetricSprite3x5();
+  const rotatedTrimmedOriginal = padSprite(rotatedTrimmedCore, 8, 8, 2, 1);
+
+  const frames = [
+    {
+      exportKey: "plain",
+      x: 1,
+      y: 1,
+      width: 4,
+      height: 3,
+      rotated: false,
+      trimmed: false,
+      sourceWidth: 4,
+      sourceHeight: 3,
+      sourceX: 0,
+      sourceY: 0,
+      sourceTrimWidth: 4,
+      sourceTrimHeight: 3
+    },
+    {
+      exportKey: "trimmed",
+      x: 8,
+      y: 2,
+      width: 4,
+      height: 3,
+      rotated: false,
+      trimmed: true,
+      sourceWidth: 8,
+      sourceHeight: 7,
+      sourceX: 2,
+      sourceY: 3,
+      sourceTrimWidth: 4,
+      sourceTrimHeight: 3
+    },
+    {
+      exportKey: "rotated",
+      x: 16,
+      y: 4,
+      width: 5, // page width = sourceTrimHeight
+      height: 3, // page height = sourceTrimWidth
+      rotated: true,
+      trimmed: false,
+      sourceWidth: 3,
+      sourceHeight: 5,
+      sourceX: 0,
+      sourceY: 0,
+      sourceTrimWidth: 3,
+      sourceTrimHeight: 5
+    },
+    {
+      exportKey: "rotated_trimmed",
+      x: 24,
+      y: 4,
+      width: 5, // page width = sourceTrimHeight
+      height: 3, // page height = sourceTrimWidth
+      rotated: true,
+      trimmed: true,
+      sourceWidth: 8,
+      sourceHeight: 8,
+      sourceX: 2,
+      sourceY: 1,
+      sourceTrimWidth: 3,
+      sourceTrimHeight: 5
+    }
+  ];
 
   const sheet = createBlankPng(32, 16);
-  // 1) plain at (1, 1) unrotated
-  for (let y = 0; y < plain.height; y++) {
-    for (let x = 0; x < plain.width; x++) {
-      const [r, g, b, a] = getPixel(plain, x, y);
-      setPixel(sheet, 1 + x, 1 + y, r, g, b, a);
-    }
-  }
-  // 2) trimmed core at (8, 2) unrotated
-  for (let y = 0; y < trimmedCore.height; y++) {
-    for (let x = 0; x < trimmedCore.width; x++) {
-      const [r, g, b, a] = getPixel(trimmedCore, x, y);
-      setPixel(sheet, 8 + x, 2 + y, r, g, b, a);
-    }
-  }
-  // 3) rotated 90° CW (= 270° CCW) at (16, 4), packed box is 5x3
-  for (let sy = 0; sy < rotatedOriginal.height; sy++) {
-    for (let sx = 0; sx < rotatedOriginal.width; sx++) {
-      const [r, g, b, a] = getPixel(rotatedOriginal, sx, sy);
-      const px = rotatedOriginal.height - 1 - sy;
-      const py = sx;
-      setPixel(sheet, 16 + px, 4 + py, r, g, b, a);
-    }
-  }
+  drawFrameOntoSheet(sheet, plain, frames[0]);
+  drawFrameOntoSheet(sheet, trimmedCore, frames[1]);
+  drawFrameOntoSheet(sheet, rotatedOriginal, frames[2]);
+  drawFrameOntoSheet(sheet, rotatedTrimmedCore, frames[3]);
+
+  const atlas = { width: 32, height: 16, frames };
 
   return {
     sheetBuf: encodePng(sheet),
-    plain,
-    trimmedOriginal,
-    rotatedOriginal
+    atlas,
+    xmlText: buildToolBuddyXmlAtlas({ atlases: [atlas] }, ["sheet.png"]),
+    plist3Text: buildToolBuddySingleAtlasCocosPlist(atlas, "sheet.png"),
+    originals: {
+      plain,
+      trimmed: trimmedOriginal,
+      rotated: rotatedOriginal,
+      rotated_trimmed: rotatedTrimmedOriginal
+    }
   };
 }
 
 describe("Sparrow / Starling XML parser", () => {
-  it("parses plain, trimmed, and rotated regions and unpacks exact pixels without page dimensions", () => {
-    const { sheetBuf, plain, trimmedOriginal, rotatedOriginal } =
-      createSyntheticPageForXmlAndPlist();
+  it("parses plain, trimmed, rotated, and rotated+trimmed regions from ToolBuddy XML writer and unpacks exact pixels", () => {
+    const { sheetBuf, xmlText, originals } = createSyntheticPageForXmlAndPlist();
 
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<!-- Created with Adobe Animate / Starling -->
-<TextureAtlas imagePath='sheet.png'>
-  <!-- Ignored comment with fake <SubTexture name="fake" x="0" y="0" width="1" height="1"/> -->
-  <SubTexture name="plain" x="1" y="1" width="4" height="3" pivotX="2" pivotY="1.5"/>
-  <SubTexture name='trimmed' x='8' y='2' width='4' height='3' frameX='-2' frameY='-3' frameWidth='8' frameHeight='7'></SubTexture>
-  <SubTexture name="rotated_cw" x="16" y="4" width="3" height="5" rotated="true"/>
-</TextureAtlas>
-`;
-    assert.equal(detectAtlasFormat(xml), "sparrow-xml");
-    const parsed = parseSparrowXml(xml);
+    assert.equal(detectAtlasFormat(xmlText), "sparrow-xml");
+    const parsed = parseSparrowXml(xmlText);
     assert.equal(parsed.pages.length, 1);
     assert.equal(parsed.pages[0].image, "sheet.png");
     assert.equal(parsed.pages[0].width, 0);
     assert.equal(parsed.pages[0].height, 0);
 
-    const [rPlain, rTrim, rRot] = parsed.pages[0].regions;
+    const [rPlain, rTrim, rRot, rRotTrim] = parsed.pages[0].regions;
     assert.deepStrictEqual(rPlain, {
       name: "plain",
       x: 1,
@@ -738,7 +913,7 @@ describe("Sparrow / Starling XML parser", () => {
       originalHeight: 7
     });
     assert.deepStrictEqual(rRot, {
-      name: "rotated_cw",
+      name: "rotated",
       x: 16,
       y: 4,
       width: 3,
@@ -751,24 +926,38 @@ describe("Sparrow / Starling XML parser", () => {
       originalWidth: 3,
       originalHeight: 5
     });
+    assert.deepStrictEqual(rRotTrim, {
+      name: "rotated_trimmed",
+      x: 24,
+      y: 4,
+      width: 3,
+      height: 5,
+      rotation: 270,
+      rotated: true,
+      trimmed: true,
+      offsetX: 2,
+      offsetY: 1,
+      originalWidth: 8,
+      originalHeight: 8
+    });
 
     const frames = unpackAtlas(sheetBuf, parsed.pages[0]);
-    assert.equal(frames.length, 3);
-    assert.deepStrictEqual(Buffer.from(PNG.sync.read(frames[0].png).data), Buffer.from(plain.data));
-    assert.deepStrictEqual(
-      Buffer.from(PNG.sync.read(frames[1].png).data),
-      Buffer.from(trimmedOriginal.data)
-    );
-    assert.deepStrictEqual(
-      Buffer.from(PNG.sync.read(frames[2].png).data),
-      Buffer.from(rotatedOriginal.data)
-    );
+    assert.equal(frames.length, 4);
+    for (const f of frames) {
+      assert.deepStrictEqual(
+        Buffer.from(PNG.sync.read(f.png).data),
+        Buffer.from(originals[f.name].data),
+        `pixel mismatch for Sparrow frame "${f.name}"`
+      );
+    }
   });
 
-  it("decodes XML entities in attributes, handles page size, and converts to json-hash", () => {
-    const xml = `<TextureAtlas imagePath="a &amp; b.png" width="64" height="32">
-  <SubTexture name="hero &lt;1&gt; &quot;idle&quot; &apos;v&apos; &amp;lt;" x="0" y="0" width="4" height="3" frameX="0" frameY="0" frameWidth="4" frameHeight="3"/>
-  <SubTexture name="rot" x="10" y="0" width="3" height="5" rotated="true"/>
+  it("decodes XML entities in attributes, handles comments/quotes/page size, and converts to json-hash", () => {
+    const xml = `<!-- Created with Starling -->
+<TextureAtlas imagePath='a &amp; b.png' width='64' height='32'>
+  <!-- Ignored comment with fake <SubTexture name="fake" x="0" y="0" width="1" height="1"/> -->
+  <SubTexture name="hero &lt;1&gt; &quot;idle&quot; &apos;v&apos; &amp;lt;" x="0" y="0" width="4" height="3" frameX="0" frameY="0" frameWidth="4" frameHeight="3"></SubTexture>
+  <SubTexture name="rot" x="10" y="0" width="5" height="3" rotated="true"/>
 </TextureAtlas>`;
     const parsed = parseSparrowXml(xml);
     assert.equal(parsed.pages[0].image, "a & b.png");
@@ -776,6 +965,9 @@ describe("Sparrow / Starling XML parser", () => {
     assert.equal(parsed.pages[0].height, 32);
     assert.equal(parsed.pages[0].regions[0].name, "hero <1> \"idle\" 'v' &lt;");
     assert.equal(parsed.pages[0].regions[0].trimmed, false);
+    assert.equal(parsed.pages[0].regions[1].width, 3);
+    assert.equal(parsed.pages[0].regions[1].height, 5);
+    assert.equal(parsed.pages[0].regions[1].rotation, 270);
 
     const jsonText = writeTexturePackerJson(parsed, { layout: "hash" });
     const reparsed = parseTexturePackerJson(jsonText);
@@ -793,9 +985,8 @@ describe("Sparrow / Starling XML parser", () => {
 });
 
 describe("Cocos2d / TexturePacker PLIST parser", () => {
-  it("parses format 2 plist (sourceColorRect) and unpacks exact pixels", () => {
-    const { sheetBuf, plain, trimmedOriginal, rotatedOriginal } =
-      createSyntheticPageForXmlAndPlist();
+  it("parses format 2 plist (sourceColorRect) with page-size frame rects and unpacks exact pixels", () => {
+    const { sheetBuf, originals } = createSyntheticPageForXmlAndPlist();
 
     const plist2 = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -829,10 +1020,10 @@ describe("Cocos2d / TexturePacker PLIST parser", () => {
       <key>sourceSize</key>
       <string>{8,7}</string>
     </dict>
-    <key>rotated_cw</key>
+    <key>rotated</key>
     <dict>
       <key>frame</key>
-      <string>{{16,4},{3,5}}</string>
+      <string>{{16,4},{5,3}}</string>
       <key>offset</key>
       <string>{0,0}</string>
       <key>rotated</key>
@@ -841,6 +1032,19 @@ describe("Cocos2d / TexturePacker PLIST parser", () => {
       <string>{{0,0},{3,5}}</string>
       <key>sourceSize</key>
       <string>{3,5}</string>
+    </dict>
+    <key>rotated_trimmed</key>
+    <dict>
+      <key>frame</key>
+      <string>{{24,4},{5,3}}</string>
+      <key>offset</key>
+      <string>{-0.5,0.5}</string>
+      <key>rotated</key>
+      <true/>
+      <key>sourceColorRect</key>
+      <string>{{2,1},{3,5}}</string>
+      <key>sourceSize</key>
+      <string>{8,8}</string>
     </dict>
   </dict>
   <key>metadata</key>
@@ -867,113 +1071,62 @@ describe("Cocos2d / TexturePacker PLIST parser", () => {
     assert.equal(parsed.pages[0].regions[1].trimmed, true);
     assert.equal(parsed.pages[0].regions[1].offsetX, 2);
     assert.equal(parsed.pages[0].regions[1].offsetY, 3);
-    assert.equal(parsed.pages[0].regions[1].originalWidth, 8);
-    assert.equal(parsed.pages[0].regions[1].originalHeight, 7);
+    assert.equal(parsed.pages[0].regions[2].width, 3);
+    assert.equal(parsed.pages[0].regions[2].height, 5);
     assert.equal(parsed.pages[0].regions[2].rotation, 270);
     assert.equal(parsed.pages[0].regions[2].rotated, true);
+    assert.equal(parsed.pages[0].regions[3].width, 3);
+    assert.equal(parsed.pages[0].regions[3].height, 5);
+    assert.equal(parsed.pages[0].regions[3].offsetX, 2);
+    assert.equal(parsed.pages[0].regions[3].offsetY, 1);
+    assert.equal(parsed.pages[0].regions[3].originalWidth, 8);
+    assert.equal(parsed.pages[0].regions[3].originalHeight, 8);
 
     const frames = unpackAtlas(sheetBuf, parsed.pages[0]);
-    assert.deepStrictEqual(Buffer.from(PNG.sync.read(frames[0].png).data), Buffer.from(plain.data));
-    assert.deepStrictEqual(
-      Buffer.from(PNG.sync.read(frames[1].png).data),
-      Buffer.from(trimmedOriginal.data)
-    );
-    assert.deepStrictEqual(
-      Buffer.from(PNG.sync.read(frames[2].png).data),
-      Buffer.from(rotatedOriginal.data)
-    );
+    assert.equal(frames.length, 4);
+    for (const f of frames) {
+      assert.deepStrictEqual(
+        Buffer.from(PNG.sync.read(f.png).data),
+        Buffer.from(originals[f.name].data),
+        `pixel mismatch for Cocos format 2 frame "${f.name}"`
+      );
+    }
   });
 
-  it("parses format 3 plist (spriteOffset + aliases), unpacks exact pixels, and converts to libGDX 4.x", () => {
-    const { sheetBuf, plain, trimmedOriginal, rotatedOriginal } =
-      createSyntheticPageForXmlAndPlist();
+  it("parses format 3 plist from ToolBuddy writer (including .5 spriteOffset), unpacks exact pixels, and converts to libGDX 4.x", () => {
+    const { sheetBuf, plist3Text, originals } = createSyntheticPageForXmlAndPlist();
 
-    const plist3 = `<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0">
-<dict>
-  <key>frames</key>
-  <dict>
-    <key>plain &amp; clean</key>
-    <dict>
-      <key>aliases</key>
-      <array/>
-      <key>spriteOffset</key>
-      <string>{0,0}</string>
-      <key>spriteSize</key>
-      <string>{4,3}</string>
-      <key>spriteSourceSize</key>
-      <string>{4,3}</string>
-      <key>textureRect</key>
-      <string>{{1,1},{4,3}}</string>
-      <key>textureRotated</key>
-      <false/>
-    </dict>
-    <key>trimmed</key>
-    <dict>
-      <key>aliases</key>
-      <array>
-        <string>trimmed_old</string>
-      </array>
-      <key>spriteOffset</key>
-      <string>{0,-1}</string>
-      <key>spriteSize</key>
-      <string>{4,3}</string>
-      <key>spriteSourceSize</key>
-      <string>{8,7}</string>
-      <key>textureRect</key>
-      <string>{{8,2},{4,3}}</string>
-      <key>textureRotated</key>
-      <false/>
-    </dict>
-    <key>rotated_cw</key>
-    <dict>
-      <key>spriteOffset</key>
-      <string>{0,0}</string>
-      <key>spriteSize</key>
-      <string>{3,5}</string>
-      <key>spriteSourceSize</key>
-      <string>{3,5}</string>
-      <key>textureRect</key>
-      <string>{{16,4},{3,5}}</string>
-      <key>textureRotated</key>
-      <true/>
-    </dict>
-  </dict>
-  <key>metadata</key>
-  <dict>
-    <key>format</key>
-    <integer>3</integer>
-    <key>pixelFormat</key>
-    <string>RGBA8888</string>
-    <key>premultiplyAlpha</key>
-    <false/>
-    <key>realTextureFileName</key>
-    <string>sheet.png</string>
-    <key>scale</key>
-    <real>1.0</real>
-    <key>size</key>
-    <string>{32,16}</string>
-  </dict>
-</dict>
-</plist>
-`;
-    assert.equal(detectAtlasFormat(plist3), "cocos-plist");
-    const parsed = parseCocosPlist(plist3);
-    assert.equal(parsed.pages[0].regions[0].name, "plain & clean");
-    assert.equal(parsed.pages[0].regions[1].offsetX, 2);
-    assert.equal(parsed.pages[0].regions[1].offsetY, 3);
-    assert.equal(parsed.pages[0].regions[2].rotation, 270);
+    assert.equal(detectAtlasFormat(plist3Text), "cocos-plist");
+    const parsed = parseCocosPlist(plist3Text);
+    assert.equal(parsed.pages[0].image, "sheet.png");
+    assert.equal(parsed.pages[0].width, 32);
+    assert.equal(parsed.pages[0].height, 16);
+
+    const [rPlain, rTrim, rRot, rRotTrim] = parsed.pages[0].regions;
+    assert.equal(rPlain.trimmed, false);
+    assert.equal(rTrim.offsetX, 2);
+    assert.equal(rTrim.offsetY, 3);
+    assert.equal(rRot.width, 3);
+    assert.equal(rRot.height, 5);
+    assert.equal(rRot.rotation, 270);
+    assert.equal(rRotTrim.width, 3);
+    assert.equal(rRotTrim.height, 5);
+    assert.equal(rRotTrim.offsetX, 2);
+    assert.equal(rRotTrim.offsetY, 1);
+    assert.equal(rRotTrim.originalWidth, 8);
+    assert.equal(rRotTrim.originalHeight, 8);
+    assert.equal(rRotTrim.rotation, 270);
+    assert.equal(rRotTrim.trimmed, true);
 
     const frames = unpackAtlas(sheetBuf, parsed.pages[0]);
-    assert.deepStrictEqual(Buffer.from(PNG.sync.read(frames[0].png).data), Buffer.from(plain.data));
-    assert.deepStrictEqual(
-      Buffer.from(PNG.sync.read(frames[1].png).data),
-      Buffer.from(trimmedOriginal.data)
-    );
-    assert.deepStrictEqual(
-      Buffer.from(PNG.sync.read(frames[2].png).data),
-      Buffer.from(rotatedOriginal.data)
-    );
+    assert.equal(frames.length, 4);
+    for (const f of frames) {
+      assert.deepStrictEqual(
+        Buffer.from(PNG.sync.read(f.png).data),
+        Buffer.from(originals[f.name].data),
+        `pixel mismatch for Cocos format 3 frame "${f.name}"`
+      );
+    }
 
     const libgdxText = writeLibgdxAtlas(parsed, { style: "4.x" });
     assert.match(libgdxText, /^\s*rotate: 270$/m);
@@ -983,6 +1136,50 @@ describe("Cocos2d / TexturePacker PLIST parser", () => {
       () => writeLibgdxAtlas(parsed, { style: "3.x" }),
       (err) => err && err.code === "ROTATION_NOT_REPRESENTABLE"
     );
+  });
+
+  it("handles spriteSize/sourceColorRect precedence over textureRect/frame and swapped fallback when absent", () => {
+    const plistMixed = `<plist version="1.0"><dict>
+  <key>frames</key><dict>
+    <key>f3_unrot_rect_with_spriteSize</key><dict>
+      <key>spriteOffset</key><string>{-0.5,0.5}</string>
+      <key>spriteSize</key><string>{3,5}</string>
+      <key>spriteSourceSize</key><string>{8,8}</string>
+      <key>textureRect</key><string>{{16,4},{3,5}}</string>
+      <key>textureRotated</key><true/>
+    </dict>
+    <key>f3_missing_spriteSize</key><dict>
+      <key>spriteOffset</key><string>{0,0}</string>
+      <key>spriteSourceSize</key><string>{3,5}</string>
+      <key>textureRect</key><string>{{16,4},{5,3}}</string>
+      <key>textureRotated</key><true/>
+    </dict>
+    <key>f2_missing_sourceColorRect</key><dict>
+      <key>frame</key><string>{{16,4},{5,3}}</string>
+      <key>offset</key><string>{-0.5,0.5}</string>
+      <key>rotated</key><true/>
+      <key>sourceSize</key><string>{8,8}</string>
+    </dict>
+  </dict>
+  <key>metadata</key><dict><key>format</key><integer>3</integer></dict>
+</dict></plist>`;
+
+    const parsed = parseCocosPlist(plistMixed);
+    const [a, b, c] = parsed.pages[0].regions;
+    assert.equal(a.width, 3);
+    assert.equal(a.height, 5);
+    assert.equal(a.offsetX, 2);
+    assert.equal(a.offsetY, 1);
+
+    assert.equal(b.width, 3);
+    assert.equal(b.height, 5);
+    assert.equal(b.rotation, 270);
+
+    assert.equal(c.width, 3);
+    assert.equal(c.height, 5);
+    assert.equal(c.offsetX, 2);
+    assert.equal(c.offsetY, 1);
+    assert.equal(c.rotation, 270);
   });
 
   it("supports format 0 and format 1 plist compatibility and fractional center offsets", () => {
@@ -1104,20 +1301,12 @@ second
   it("handles info, unpack, and convert for Sparrow XML and Cocos PLIST inputs", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "toolbuddy-atlas-cli-xml-"));
     try {
-      const { sheetBuf, plain, trimmedOriginal, rotatedOriginal } =
-        createSyntheticPageForXmlAndPlist();
+      const { sheetBuf, xmlText, plist3Text, originals } = createSyntheticPageForXmlAndPlist();
       const sheetPath = path.join(tmpDir, "sheet.png");
       fs.writeFileSync(sheetPath, sheetBuf);
 
       const sparrowPath = path.join(tmpDir, "sheet.xml");
-      const sparrowXml = `<?xml version="1.0" encoding="UTF-8"?>
-<TextureAtlas imagePath="sheet.png">
-  <SubTexture name="plain" x="1" y="1" width="4" height="3"/>
-  <SubTexture name="trimmed" x="8" y="2" width="4" height="3" frameX="-2" frameY="-3" frameWidth="8" frameHeight="7"/>
-  <SubTexture name="rotated_cw" x="16" y="4" width="3" height="5" rotated="true"/>
-</TextureAtlas>
-`;
-      fs.writeFileSync(sparrowPath, sparrowXml, "utf8");
+      fs.writeFileSync(sparrowPath, xmlText, "utf8");
 
       const sparrowInfo = spawnSync(process.execPath, [CLI_PATH, "info", sparrowPath], {
         encoding: "utf8"
@@ -1125,7 +1314,7 @@ second
       assert.equal(sparrowInfo.status, 0);
       assert.match(sparrowInfo.stdout, /Format: sparrow-xml/);
       assert.match(sparrowInfo.stdout, /Pages: 1/);
-      assert.match(sparrowInfo.stdout, /Regions: 3/);
+      assert.match(sparrowInfo.stdout, /Regions: 4/);
 
       const sparrowFramesDir = path.join(tmpDir, "sparrow-frames");
       const sparrowUnpack = spawnSync(
@@ -1134,20 +1323,13 @@ second
         { encoding: "utf8" }
       );
       assert.equal(sparrowUnpack.status, 0);
-      assert.deepStrictEqual(
-        Buffer.from(PNG.sync.read(fs.readFileSync(path.join(sparrowFramesDir, "plain.png"))).data),
-        Buffer.from(plain.data)
-      );
-      assert.deepStrictEqual(
-        Buffer.from(PNG.sync.read(fs.readFileSync(path.join(sparrowFramesDir, "trimmed.png"))).data),
-        Buffer.from(trimmedOriginal.data)
-      );
-      assert.deepStrictEqual(
-        Buffer.from(
-          PNG.sync.read(fs.readFileSync(path.join(sparrowFramesDir, "rotated_cw.png"))).data
-        ),
-        Buffer.from(rotatedOriginal.data)
-      );
+      for (const [name, expected] of Object.entries(originals)) {
+        assert.deepStrictEqual(
+          Buffer.from(PNG.sync.read(fs.readFileSync(path.join(sparrowFramesDir, `${name}.png`))).data),
+          Buffer.from(expected.data),
+          `CLI Sparrow unpack mismatch for "${name}"`
+        );
+      }
 
       const sparrowJsonOut = path.join(tmpDir, "from-sparrow.json");
       const sparrowConvert = spawnSync(
@@ -1157,50 +1339,13 @@ second
       );
       assert.equal(sparrowConvert.status, 0);
       const convertedJson = JSON.parse(fs.readFileSync(sparrowJsonOut, "utf8"));
-      assert.equal(convertedJson.frames.rotated_cw.rotated, true);
+      assert.equal(convertedJson.frames.rotated.rotated, true);
+      assert.equal(convertedJson.frames.rotated_trimmed.rotated, true);
+      assert.equal(convertedJson.frames.rotated_trimmed.trimmed, true);
       assert.equal(convertedJson.frames.trimmed.trimmed, true);
 
       const plistPath = path.join(tmpDir, "sheet.plist");
-      const plistXml = `<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0">
-<dict>
-  <key>frames</key>
-  <dict>
-    <key>plain</key>
-    <dict>
-      <key>textureRect</key><string>{{1,1},{4,3}}</string>
-      <key>spriteOffset</key><string>{0,0}</string>
-      <key>spriteSize</key><string>{4,3}</string>
-      <key>spriteSourceSize</key><string>{4,3}</string>
-      <key>textureRotated</key><false/>
-    </dict>
-    <key>trimmed</key>
-    <dict>
-      <key>textureRect</key><string>{{8,2},{4,3}}</string>
-      <key>spriteOffset</key><string>{0,-1}</string>
-      <key>spriteSize</key><string>{4,3}</string>
-      <key>spriteSourceSize</key><string>{8,7}</string>
-      <key>textureRotated</key><false/>
-    </dict>
-    <key>rotated_cw</key>
-    <dict>
-      <key>textureRect</key><string>{{16,4},{3,5}}</string>
-      <key>spriteOffset</key><string>{0,0}</string>
-      <key>spriteSize</key><string>{3,5}</string>
-      <key>spriteSourceSize</key><string>{3,5}</string>
-      <key>textureRotated</key><true/>
-    </dict>
-  </dict>
-  <key>metadata</key>
-  <dict>
-    <key>format</key><integer>3</integer>
-    <key>realTextureFileName</key><string>sheet.png</string>
-    <key>size</key><string>{32,16}</string>
-  </dict>
-</dict>
-</plist>
-`;
-      fs.writeFileSync(plistPath, plistXml, "utf8");
+      fs.writeFileSync(plistPath, plist3Text, "utf8");
 
       const plistInfo = spawnSync(process.execPath, [CLI_PATH, "info", plistPath], {
         encoding: "utf8"
@@ -1208,7 +1353,7 @@ second
       assert.equal(plistInfo.status, 0);
       assert.match(plistInfo.stdout, /Format: cocos-plist/);
       assert.match(plistInfo.stdout, /Pages: 1/);
-      assert.match(plistInfo.stdout, /Regions: 3/);
+      assert.match(plistInfo.stdout, /Regions: 4/);
 
       const plistFramesDir = path.join(tmpDir, "plist-frames");
       const plistUnpack = spawnSync(
@@ -1217,20 +1362,13 @@ second
         { encoding: "utf8" }
       );
       assert.equal(plistUnpack.status, 0);
-      assert.deepStrictEqual(
-        Buffer.from(PNG.sync.read(fs.readFileSync(path.join(plistFramesDir, "plain.png"))).data),
-        Buffer.from(plain.data)
-      );
-      assert.deepStrictEqual(
-        Buffer.from(PNG.sync.read(fs.readFileSync(path.join(plistFramesDir, "trimmed.png"))).data),
-        Buffer.from(trimmedOriginal.data)
-      );
-      assert.deepStrictEqual(
-        Buffer.from(
-          PNG.sync.read(fs.readFileSync(path.join(plistFramesDir, "rotated_cw.png"))).data
-        ),
-        Buffer.from(rotatedOriginal.data)
-      );
+      for (const [name, expected] of Object.entries(originals)) {
+        assert.deepStrictEqual(
+          Buffer.from(PNG.sync.read(fs.readFileSync(path.join(plistFramesDir, `${name}.png`))).data),
+          Buffer.from(expected.data),
+          `CLI PLIST unpack mismatch for "${name}"`
+        );
+      }
 
       const plistLibgdxOut = path.join(tmpDir, "from-plist.atlas");
       const plistConvert = spawnSync(
@@ -1241,7 +1379,7 @@ second
       assert.equal(plistConvert.status, 0);
       const convertedAtlas = fs.readFileSync(plistLibgdxOut, "utf8");
       assert.match(convertedAtlas, /^\s*rotate: 270$/m);
-      assert.equal(parseLibgdxAtlas(convertedAtlas).pages[0].regions.length, 3);
+      assert.equal(parseLibgdxAtlas(convertedAtlas).pages[0].regions.length, 4);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

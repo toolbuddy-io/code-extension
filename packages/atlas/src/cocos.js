@@ -148,9 +148,21 @@ function parseCocosFrame(name, entry) {
     const rect = parseCocosRect(entry.textureRect, "textureRect", ctx);
     x = rect.x;
     y = rect.y;
-    width = rect.w;
-    height = rect.h;
     rotation = entry.textureRotated ? 270 : 0;
+
+    // Exporters differ on whether textureRect carries packed page size or unrotated size;
+    // prefer spriteSize for the unrotated trimmed dimensions and swap rect size on fallback when rotated.
+    if (entry.spriteSize !== undefined) {
+      const [sw, sh] = parseCocosPair(entry.spriteSize, "spriteSize", ctx);
+      width = cleanInt(sw);
+      height = cleanInt(sh);
+    } else if (rotation === 270) {
+      width = rect.h;
+      height = rect.w;
+    } else {
+      width = rect.w;
+      height = rect.h;
+    }
 
     if (entry.spriteSourceSize !== undefined) {
       const [sw, sh] = parseCocosPair(entry.spriteSourceSize, "spriteSourceSize", ctx);
@@ -171,9 +183,18 @@ function parseCocosFrame(name, entry) {
     const rect = parseCocosRect(entry.frame, "frame", ctx);
     x = rect.x;
     y = rect.y;
-    width = rect.w;
-    height = rect.h;
     rotation = entry.rotated ? 270 : 0;
+
+    if (entry.sourceColorRect !== undefined) {
+      const scr = parseCocosRect(entry.sourceColorRect, "sourceColorRect", ctx);
+      width = scr.w;
+      height = scr.h;
+      offsetX = scr.x;
+      offsetY = scr.y;
+    } else {
+      width = rotation === 270 ? rect.h : rect.w;
+      height = rotation === 270 ? rect.w : rect.h;
+    }
 
     if (entry.sourceSize !== undefined) {
       const [sw, sh] = parseCocosPair(entry.sourceSize, "sourceSize", ctx);
@@ -184,11 +205,7 @@ function parseCocosFrame(name, entry) {
       originalHeight = height;
     }
 
-    if (entry.sourceColorRect !== undefined) {
-      const scr = parseCocosRect(entry.sourceColorRect, "sourceColorRect", ctx);
-      offsetX = scr.x;
-      offsetY = scr.y;
-    } else if (entry.offset !== undefined) {
+    if (entry.sourceColorRect === undefined && entry.offset !== undefined) {
       const [ox, oy] = parseCocosPair(entry.offset, "offset", ctx);
       offsetX = cleanInt((originalWidth - width) / 2 + ox);
       offsetY = cleanInt((originalHeight - height) / 2 - oy);

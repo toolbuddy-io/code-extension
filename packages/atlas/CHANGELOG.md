@@ -11,6 +11,10 @@ All notable changes to `@toolbuddyio/atlas` will be documented in this file.
 - `detectAtlasFormat` now detects `"sparrow-xml"` and `"cocos-plist"`.
 - `atlas` CLI (`info`, `unpack --atlas`, `convert` input) now accepts Sparrow XML and Cocos PLIST files.
 
+### Fixed
+
+- Sparrow XML and Cocos PLIST rotated frames follow the packed (page) size convention.
+
 ## 0.1.0 - 2026-12-04
 
 ### Added

@@ -55,14 +55,15 @@ function parseSparrowXml(text) {
     const ctx = `<SubTexture name="${name}">`;
     const x = parseXmlInt(attrs.x, "x", ctx);
     const y = parseXmlInt(attrs.y, "y", ctx);
-    const width = parseXmlInt(attrs.width, "width", ctx);
-    const height = parseXmlInt(attrs.height, "height", ctx);
+    const attrWidth = parseXmlInt(attrs.width, "width", ctx);
+    const attrHeight = parseXmlInt(attrs.height, "height", ctx);
 
     let rotation = 0;
     if (attrs.rotated !== undefined) {
       const rotStr = attrs.rotated.trim().toLowerCase();
       if (rotStr === "true") {
-        // Adobe Animate / Sparrow rotated="true" stores the sprite 90° CW = 270° CCW.
+        // Sparrow / Starling rotated="true" stores the sprite 90° CW (= 270° CCW);
+        // SubTexture width/height are the packed page rect, so unrotated size is (height, width).
         rotation = 270;
       } else if (rotStr === "false") {
         rotation = 0;
@@ -73,6 +74,9 @@ function parseSparrowXml(text) {
         );
       }
     }
+
+    const width = rotation === 270 ? attrHeight : attrWidth;
+    const height = rotation === 270 ? attrWidth : attrHeight;
 
     const hasFrameX = attrs.frameX !== undefined;
     const hasFrameY = attrs.frameY !== undefined;
