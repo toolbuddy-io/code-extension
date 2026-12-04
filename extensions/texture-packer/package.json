@@ -3,7 +3,7 @@
   "displayName": "Texture Packer",
   "description": "Create sprite atlases from nested image folders inside VS Code.",
   "icon": "assets/toolbuddy-icon.png",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "publisher": "toolbuddy",
   "engines": {
     "vscode": "^1.90.0"
@@ -14,7 +14,8 @@
   ],
   "activationEvents": [
     "onStartupFinished",
-    "onCommand:toolbuddyTexturePacker.openFolder"
+    "onCommand:toolbuddyTexturePacker.openFolder",
+    "onCommand:toolbuddyTexturePacker.unpackSpriteSheet"
   ],
   "main": "./src/extension.js",
   "contributes": {
@@ -22,6 +23,10 @@
       {
         "command": "toolbuddyTexturePacker.openFolder",
         "title": "ToolBuddy: Create Sprite Atlas"
+      },
+      {
+        "command": "toolbuddyTexturePacker.unpackSpriteSheet",
+        "title": "ToolBuddy: Unpack Sprite Sheet"
       }
     ],
     "menus": {
@@ -29,6 +34,11 @@
         {
           "command": "toolbuddyTexturePacker.openFolder",
           "when": "explorerResourceIsFolder",
+          "group": "navigation"
+        },
+        {
+          "command": "toolbuddyTexturePacker.unpackSpriteSheet",
+          "when": "!explorerResourceIsFolder && resourceExtname =~ /^\\.(png|jpg|jpeg|atlas|json|xml|plist)$/i",
           "group": "navigation"
         }
       ]
@@ -41,11 +51,14 @@
     "directory": "extensions/texture-packer"
   },
   "scripts": {
-    "package": "npx vsce package"
+    "test": "node --test",
+    "package": "npx vsce package",
+    "package:targets": "node scripts/package-targets.mjs"
   },
   "dependencies": {
+    "@toolbuddyio/atlas": "^0.2.0",
     "free-tex-packer-core": "^0.3.5",
-    "sharp": "^0.33.5"
+    "sharp": "^0.35.3"
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0",

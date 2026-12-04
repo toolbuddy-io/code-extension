@@ -5,6 +5,7 @@ Texture Packer brings sprite atlas generation directly into Visual Studio Code. 
 ## Features
 
 - Folder context command in Explorer: `ToolBuddy: Create Sprite Atlas`
+- File context command in Explorer: `ToolBuddy: Unpack Sprite Sheet` (`.png`, `.jpg`, `.jpeg`, `.atlas`, `.json`, `.xml`, `.plist`)
 - Recursive scan of nested folders
 - Source support for `.png`, `.jpg`, `.jpeg`, and `.webp`
 - Three-panel workspace for selection, preview, and configuration
@@ -26,10 +27,26 @@ Texture Packer brings sprite atlas generation directly into Visual Studio Code. 
 4. Configure layout, sprite, and output settings.
 5. Click `Download`, then choose the destination and file name.
 
+## Unpack Sprite Sheet
+
+Extract individual PNG frames from an existing sprite sheet or atlas file:
+
+1. In VS Code Explorer, right-click a sprite sheet image (`.png`, `.jpg`, `.jpeg`) or atlas data file (`.atlas`, `.json`, `.xml`, `.plist`), or run `ToolBuddy: Unpack Sprite Sheet` from the Command Palette.
+2. When invoked on an image:
+   - If a sibling atlas file with the same base name (`.atlas`, `.json`, `.xml`, `.plist`) exists, its format is auto-detected and used to unpack the sheet.
+   - Otherwise, choose **Auto-detect sprites (transparent background)** or **Grid…** (enter `columns x rows`, such as `4x3`).
+3. When invoked on an atlas file, all page images referenced by the atlas are resolved next to the atlas file and unpacked.
+4. Frames are written to `<image-name>-frames/` next to the source (if it already exists, choose **Overwrite**, **Choose another folder**, or **Cancel**).
+5. When finished, click **Open Folder** on the notification to reveal the extracted frames.
+
+> Need more formats or visual editing tools? Try the web [ToolBuddy Sprite Sheet Unpacker](https://www.toolbuddy.io/sprite-sheet-unpacker).
+
 ## Commands
 
 - `ToolBuddy: Create Sprite Atlas`  
   Opens the Texture Packer panel for the selected folder and scans supported images.
+- `ToolBuddy: Unpack Sprite Sheet`  
+  Unpacks a sprite sheet image or atlas file (`.atlas`, `.json`, `.xml`, `.plist`) into individual PNG frames.
 
 ## Requirements
 
@@ -38,8 +55,9 @@ Texture Packer brings sprite atlas generation directly into Visual Studio Code. 
 ## Notes
 
 - Atlas generation is powered by `free-tex-packer-core` with ToolBuddy-aligned refinement logic.
+- Sprite sheet unpacking and atlas parsing are powered by `@toolbuddyio/atlas`.
 - Generated atlas pages are tracked in `.toolbuddy-texture-packer.json` to prevent previously exported pages from being re-ingested on future scans.
-- Original product reference: [ToolBuddy Texture Packer](https://www.toolbuddy.io/texturepacker)
+- Original product references: [ToolBuddy Texture Packer](https://www.toolbuddy.io/texturepacker) and [ToolBuddy Sprite Sheet Unpacker](https://www.toolbuddy.io/sprite-sheet-unpacker).
 
 ## Known Issues
 
@@ -59,6 +77,12 @@ Alternatively, file an issue directly on the GitHub repository:
 [https://github.com/toolbuddy-io/code-extension/issues](https://github.com/toolbuddy-io/code-extension/issues)
 
 ## Release Notes
+
+### 0.2.0
+
+- Added `ToolBuddy: Unpack Sprite Sheet` command (Explorer context menu and Command Palette) powered by `@toolbuddyio/atlas`
+- Supports libGDX/Spine `.atlas`, TexturePacker `.json`, Sparrow/Starling `.xml`, and Cocos2d `.plist`, plus transparent-background auto-detection and grid slicing
+- Fixed per-platform `.vsix` packaging to bundle `sharp` native binaries, `free-tex-packer-core`, and `@toolbuddyio/atlas`
 
 ### 0.1.1
 

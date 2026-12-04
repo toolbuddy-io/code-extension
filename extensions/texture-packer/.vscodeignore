@@ -1,2 +1,12 @@
+.vscode/**
+.vscodeignore
 .gitignore
+package-lock.json
+test/**
+scripts/**
+dist-vsix/**
+docs/**
 *.vsix
+*.map
+**/*.map
+.DS_Store

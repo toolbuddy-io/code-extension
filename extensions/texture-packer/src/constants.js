@@ -2,6 +2,7 @@
 
 const COMMANDS = {
   OPEN_FOLDER: "toolbuddyTexturePacker.openFolder",
+  UNPACK_SPRITE_SHEET: "toolbuddyTexturePacker.unpackSpriteSheet",
 };
 
 const VIEW = {
