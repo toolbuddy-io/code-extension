@@ -1,7 +1,7 @@
 {
   "name": "@toolbuddyio/atlas",
-  "version": "0.1.0",
-  "description": "Read, write and convert sprite atlases (libGDX/Spine .atlas, TexturePacker JSON) and unpack sprite sheets into frames, in Node or from the command line.",
+  "version": "0.2.0",
+  "description": "Read, write and convert sprite atlases (libGDX/Spine .atlas, TexturePacker JSON, Sparrow/Starling XML, Cocos2d PLIST) and unpack sprite sheets into frames, in Node or from the command line.",
   "keywords": [
     "sprite-sheet",
     "spritesheet",
@@ -10,6 +10,10 @@
     "texturepacker",
     "libgdx",
     "spine",
+    "sparrow",
+    "starling",
+    "cocos2d",
+    "plist",
     "unpack",
     "gamedev",
     "cli"

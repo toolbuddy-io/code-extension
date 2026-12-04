@@ -1,6 +1,6 @@
 # @toolbuddyio/atlas
 
-Read, write and convert sprite atlases (libGDX/Spine `.atlas`, TexturePacker JSON) and unpack sprite sheets into PNG frames, in Node.js or from the command line.
+Read, write and convert sprite atlases (libGDX/Spine `.atlas`, TexturePacker JSON, Sparrow/Starling XML, Cocos2d PLIST) and unpack sprite sheets into PNG frames, in Node.js or from the command line.
 
 Try it in the browser: [Sprite Sheet Unpacker](https://www.toolbuddy.io/sprite-sheet-unpacker) and [Texture Packer](https://www.toolbuddy.io/texturepacker).
 
@@ -28,6 +28,8 @@ Requires Node.js >= 18.
 | libGDX / Spine 4.x (`.atlas`) | Yes | Yes | `"libgdx"` | `bounds`, `offsets`, `rotate: 90\|180\|270`, page `size:`/`pma:`, multi-page |
 | TexturePacker JSON Hash | Yes | Yes | `"texturepacker-hash"` | `frames` object keyed by frame name, `meta.image`, `meta.size` |
 | TexturePacker JSON Array | Yes | Yes | `"texturepacker-array"` | `frames` array with `filename` entries, `meta.image`, `meta.size` |
+| Sparrow / Starling XML | Yes | No | `"sparrow-xml"` | `<TextureAtlas>` / `<SubTexture>`, negative `frameX`/`frameY`, `rotated="true"` |
+| Cocos2d / TexturePacker PLIST | Yes | No | `"cocos-plist"` | Apple XML plist formats 2 & 3 (plus 0/1), `rotated` / `textureRotated` |
 | PNG sprite sheet | Input | Output | Magic bytes | Decoded and encoded with `pngjs` |
 | JPEG sprite sheet | Input | No | Magic bytes | Decoded with `jpeg-js`; unpacked frames are written as PNG |
 
@@ -131,8 +133,12 @@ Coordinate conventions in the normalized model:
   - 4.x: `rotate: 90` / `180` / `270` → `90`, `180`, or `270` CCW.
 - **CodeAndWeb TexturePacker JSON** stores rotated regions **90° clockwise**, which equals **270° counter-clockwise**:
   - `rotated: false` → `0`, `rotated: true` → `270`.
+- **Sparrow / Starling XML** (Adobe Animate / Starling / Phaser / HaxeFlixel) stores `rotated="true"` regions **90° clockwise**, which equals **270° counter-clockwise**:
+  - omitted or `rotated="false"` → `0`, `rotated="true"` → `270`; `width` and `height` attributes give the unrotated dimensions; `frameX`/`frameY` are negative top-down trim offsets (`offsetX = -frameX`, `offsetY = -frameY`).
+- **Cocos2d / TexturePacker PLIST** stores `rotated` (format 2) or `textureRotated` (format 3) `<true/>` regions **90° clockwise**, which equals **270° counter-clockwise**:
+  - `<false/>` or omitted → `0`, `<true/>` → `270`; `frame`/`textureRect` sizes give the unrotated dimensions; trim offsets come from `sourceColorRect.x/y` when present or `(sourceSize - size)/2 ± offset`.
 - **Packed rectangle on the page**: for `90` and `270`, the packed rectangle on the sheet is `height` pixels wide by `width` pixels tall; for `0` and `180`, it is `width` by `height`.
-- **Cross-format conversion**: converting a region whose rotation cannot be represented in the target format without re-packing (e.g. libGDX `rotate: 90` or `180` → TexturePacker JSON, or `180`/`270` → libGDX 3.x) throws an `Error` with `err.code === "ROTATION_NOT_REPRESENTABLE"`. Converting `0` works in all formats, and TexturePacker `rotated: true` (`270`) converts cleanly to libGDX 4.x (`rotate: 270`).
+- **Cross-format conversion**: converting a region whose rotation cannot be represented in the target format without re-packing (e.g. libGDX `rotate: 90` or `180` → TexturePacker JSON, or `180`/`270` → libGDX 3.x) throws an `Error` with `err.code === "ROTATION_NOT_REPRESENTABLE"`. Converting `0` works in all formats, and TexturePacker / Sparrow / Cocos `270` converts cleanly to libGDX 4.x (`rotate: 270`) and TexturePacker JSON (`rotated: true`).
 
 ## API Reference
 
@@ -144,6 +150,8 @@ const {
   writeLibgdxAtlas,
   parseTexturePackerJson,
   writeTexturePackerJson,
+  parseSparrowXml,
+  parseCocosPlist,
   detectAtlasFormat,
   unpackAtlas,
   detectSprites
@@ -156,6 +164,8 @@ import {
   writeLibgdxAtlas,
   parseTexturePackerJson,
   writeTexturePackerJson,
+  parseSparrowXml,
+  parseCocosPlist,
   detectAtlasFormat,
   unpackAtlas,
   detectSprites
@@ -164,7 +174,7 @@ import {
 
 ### `detectAtlasFormat(text)`
 
-Detects the format of an atlas text string. Returns `"libgdx"`, `"texturepacker-hash"`, `"texturepacker-array"`, or `null`.
+Detects the format of an atlas text string. Returns `"libgdx"`, `"texturepacker-hash"`, `"texturepacker-array"`, `"sparrow-xml"`, `"cocos-plist"`, or `null`.
 
 ```js
 const format = detectAtlasFormat(atlasText);
@@ -206,6 +216,22 @@ Serializes a normalized atlas model to formatted TexturePacker JSON string.
 ```js
 const jsonHash = writeTexturePackerJson(atlas, { layout: "hash" });
 const jsonArray = writeTexturePackerJson(atlas, { layout: "array" });
+```
+
+### `parseSparrowXml(text)`
+
+Parses a Sparrow / Starling XML (`<TextureAtlas>`) atlas string into the normalized model. Page `width` and `height` default to `0` when omitted on `<TextureAtlas>`.
+
+```js
+const atlas = parseSparrowXml(xmlText);
+```
+
+### `parseCocosPlist(text)`
+
+Parses a Cocos2d / TexturePacker Apple XML `.plist` atlas string (formats 2 and 3, plus 0 and 1 compatibility) into the normalized model.
+
+```js
+const atlas = parseCocosPlist(plistText);
 ```
 
 ### `unpackAtlas(imageBuffer, regionsOrPage, options)`

@@ -5,6 +5,8 @@ import {
   writeLibgdxAtlas,
   parseTexturePackerJson,
   writeTexturePackerJson,
+  parseSparrowXml,
+  parseCocosPlist,
   detectAtlasFormat,
   unpackAtlas,
   detectSprites
@@ -16,6 +18,8 @@ describe("ESM import", () => {
     assert.equal(typeof writeLibgdxAtlas, "function");
     assert.equal(typeof parseTexturePackerJson, "function");
     assert.equal(typeof writeTexturePackerJson, "function");
+    assert.equal(typeof parseSparrowXml, "function");
+    assert.equal(typeof parseCocosPlist, "function");
     assert.equal(typeof detectAtlasFormat, "function");
     assert.equal(typeof unpackAtlas, "function");
     assert.equal(typeof detectSprites, "function");

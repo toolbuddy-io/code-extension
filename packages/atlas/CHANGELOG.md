@@ -2,6 +2,15 @@
 
 All notable changes to `@toolbuddyio/atlas` will be documented in this file.
 
+## 0.2.0 - 2026-12-04
+
+### Added
+
+- `parseSparrowXml` reading Sparrow / Starling XML (`<TextureAtlas>` / `<SubTexture>`), including negative `frameX`/`frameY` trim offsets, `frameWidth`/`frameHeight`, `rotated="true"` mapped to `rotation: 270`, optional page `width`/`height`, XML declarations/comments, single/double quotes, self-closing and paired tags, and XML entity decoding.
+- `parseCocosPlist` reading Cocos2d / TexturePacker Apple XML `.plist` atlases (formats 2 and 3, plus 0 and 1 compatibility), resolving `sourceColorRect` or Cocos center-relative `offset`/`spriteOffset` trim coordinates, `rotated`/`textureRotated` mapped to `rotation: 270`, and `aliases` via a dependency-free hand-written XML/plist parser.
+- `detectAtlasFormat` now detects `"sparrow-xml"` and `"cocos-plist"`.
+- `atlas` CLI (`info`, `unpack --atlas`, `convert` input) now accepts Sparrow XML and Cocos PLIST files.
+
 ## 0.1.0 - 2026-12-04
 
 ### Added

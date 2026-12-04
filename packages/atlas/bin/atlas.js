@@ -9,6 +9,8 @@ const {
   writeLibgdxAtlas,
   parseTexturePackerJson,
   writeTexturePackerJson,
+  parseSparrowXml,
+  parseCocosPlist,
   detectAtlasFormat,
   unpackAtlas,
   detectSprites
@@ -63,7 +65,15 @@ function parseAtlasByFormat(text, format) {
   if (format === "texturepacker-hash" || format === "texturepacker-array") {
     return parseTexturePackerJson(text);
   }
-  throw new Error("Unrecognized atlas format (expected libGDX .atlas or TexturePacker JSON)");
+  if (format === "sparrow-xml") {
+    return parseSparrowXml(text);
+  }
+  if (format === "cocos-plist") {
+    return parseCocosPlist(text);
+  }
+  throw new Error(
+    "Unrecognized atlas format (expected libGDX .atlas, TexturePacker JSON, Sparrow/Starling XML, or Cocos2d PLIST)"
+  );
 }
 
 function selectPageForImage(atlas, imagePath) {

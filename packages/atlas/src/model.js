@@ -128,7 +128,8 @@ function normalizeAtlas(raw) {
 
 function toInt(value, fallback) {
   if (typeof value === "number" && Number.isFinite(value)) {
-    return Math.trunc(value);
+    const truncated = Math.trunc(value);
+    return truncated === 0 ? 0 : truncated;
   }
   return fallback;
 }

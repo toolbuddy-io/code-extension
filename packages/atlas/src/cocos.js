@@ -1,0 +1,299 @@
+"use strict";
+
+const { createCodedError, normalizeRegion } = require("./model");
+const { parseXml } = require("./xml");
+
+const NUM_RE = "([+-]?(?:\\d+\\.?\\d*|\\.\\d+))";
+const COCOS_PAIR_RE = new RegExp(`^\\s*\\{\\s*${NUM_RE}\\s*,\\s*${NUM_RE}\\s*\\}\\s*$`);
+const COCOS_RECT_RE = new RegExp(
+  `^\\s*\\{\\s*\\{\\s*${NUM_RE}\\s*,\\s*${NUM_RE}\\s*\\}\\s*,\\s*\\{\\s*${NUM_RE}\\s*,\\s*${NUM_RE}\\s*\\}\\s*\\}\\s*$`
+);
+
+function cleanInt(n) {
+  const rounded = Math.round(n);
+  return rounded === 0 ? 0 : rounded;
+}
+
+function parseCocosPair(raw, fieldName, context) {
+  if (typeof raw !== "string") {
+    throw createCodedError(
+      `Expected string for Cocos plist "${fieldName}" in ${context}`,
+      "INVALID_ATLAS"
+    );
+  }
+  const match = COCOS_PAIR_RE.exec(raw);
+  if (!match) {
+    throw createCodedError(
+      `Invalid Cocos plist pair "${raw}" for "${fieldName}" in ${context}`,
+      "INVALID_ATLAS"
+    );
+  }
+  const a = Number(match[1]);
+  const b = Number(match[2]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) {
+    throw createCodedError(
+      `Non-numeric value in Cocos plist "${fieldName}" in ${context}`,
+      "INVALID_ATLAS"
+    );
+  }
+  return [a === 0 ? 0 : a, b === 0 ? 0 : b];
+}
+
+function parseCocosRect(raw, fieldName, context) {
+  if (typeof raw !== "string") {
+    throw createCodedError(
+      `Expected string for Cocos plist "${fieldName}" in ${context}`,
+      "INVALID_ATLAS"
+    );
+  }
+  const match = COCOS_RECT_RE.exec(raw);
+  if (!match) {
+    throw createCodedError(
+      `Invalid Cocos plist rect "${raw}" for "${fieldName}" in ${context}`,
+      "INVALID_ATLAS"
+    );
+  }
+  return {
+    x: cleanInt(Number(match[1])),
+    y: cleanInt(Number(match[2])),
+    w: cleanInt(Number(match[3])),
+    h: cleanInt(Number(match[4]))
+  };
+}
+
+/**
+ * Convert an XML `<plist>` element node tree into plain JS values.
+ * Supports `dict`, `key`, `string`, `integer`, `real`, `true`, `false`, and `array`.
+ * @param {object} node
+ * @returns {any}
+ */
+function parsePlistValue(node) {
+  switch (node.tag) {
+    case "dict": {
+      const obj = {};
+      const children = node.children;
+      for (let i = 0; i < children.length; i += 2) {
+        const keyNode = children[i];
+        const valNode = children[i + 1];
+        if (!keyNode || keyNode.tag !== "key") {
+          throw createCodedError(
+            `Expected <key> in plist <dict>, got <${keyNode ? keyNode.tag : "EOF"}>`,
+            "INVALID_ATLAS"
+          );
+        }
+        if (!valNode) {
+          throw createCodedError(
+            `Missing value for plist <key>${keyNode.text}</key>`,
+            "INVALID_ATLAS"
+          );
+        }
+        obj[keyNode.text] = parsePlistValue(valNode);
+      }
+      return obj;
+    }
+    case "array":
+      return node.children.map(parsePlistValue);
+    case "string":
+      return node.text;
+    case "integer": {
+      const trimmed = node.text.trim();
+      if (!/^[+-]?\d+$/.test(trimmed)) {
+        throw createCodedError(`Invalid plist <integer> value "${node.text}"`, "INVALID_ATLAS");
+      }
+      const n = Number.parseInt(trimmed, 10);
+      return n === 0 ? 0 : n;
+    }
+    case "real": {
+      const trimmed = node.text.trim();
+      const n = Number(trimmed);
+      if (!trimmed || !Number.isFinite(n)) {
+        throw createCodedError(`Invalid plist <real> value "${node.text}"`, "INVALID_ATLAS");
+      }
+      return n === 0 ? 0 : n;
+    }
+    case "true":
+      return true;
+    case "false":
+      return false;
+    case "data":
+    case "date":
+      return node.text.trim();
+    default:
+      throw createCodedError(`Unsupported plist element <${node.tag}>`, "INVALID_ATLAS");
+  }
+}
+
+function isPlainObject(val) {
+  return Boolean(val) && typeof val === "object" && !Array.isArray(val);
+}
+
+function parseCocosFrame(name, entry) {
+  if (!isPlainObject(entry)) {
+    throw createCodedError(`Cocos plist frame "${name}" must be a <dict>`, "INVALID_ATLAS");
+  }
+  const ctx = `frame "${name}"`;
+
+  let x;
+  let y;
+  let width;
+  let height;
+  let rotation = 0;
+  let originalWidth;
+  let originalHeight;
+  let offsetX = 0;
+  let offsetY = 0;
+
+  if ("textureRect" in entry) {
+    // Format 3
+    const rect = parseCocosRect(entry.textureRect, "textureRect", ctx);
+    x = rect.x;
+    y = rect.y;
+    width = rect.w;
+    height = rect.h;
+    rotation = entry.textureRotated ? 270 : 0;
+
+    if (entry.spriteSourceSize !== undefined) {
+      const [sw, sh] = parseCocosPair(entry.spriteSourceSize, "spriteSourceSize", ctx);
+      originalWidth = cleanInt(sw);
+      originalHeight = cleanInt(sh);
+    } else {
+      originalWidth = width;
+      originalHeight = height;
+    }
+
+    if (entry.spriteOffset !== undefined) {
+      const [ox, oy] = parseCocosPair(entry.spriteOffset, "spriteOffset", ctx);
+      offsetX = cleanInt((originalWidth - width) / 2 + ox);
+      offsetY = cleanInt((originalHeight - height) / 2 - oy);
+    }
+  } else if ("frame" in entry) {
+    // Format 2 or Format 1
+    const rect = parseCocosRect(entry.frame, "frame", ctx);
+    x = rect.x;
+    y = rect.y;
+    width = rect.w;
+    height = rect.h;
+    rotation = entry.rotated ? 270 : 0;
+
+    if (entry.sourceSize !== undefined) {
+      const [sw, sh] = parseCocosPair(entry.sourceSize, "sourceSize", ctx);
+      originalWidth = cleanInt(sw);
+      originalHeight = cleanInt(sh);
+    } else {
+      originalWidth = width;
+      originalHeight = height;
+    }
+
+    if (entry.sourceColorRect !== undefined) {
+      const scr = parseCocosRect(entry.sourceColorRect, "sourceColorRect", ctx);
+      offsetX = scr.x;
+      offsetY = scr.y;
+    } else if (entry.offset !== undefined) {
+      const [ox, oy] = parseCocosPair(entry.offset, "offset", ctx);
+      offsetX = cleanInt((originalWidth - width) / 2 + ox);
+      offsetY = cleanInt((originalHeight - height) / 2 - oy);
+    }
+  } else if ("x" in entry && "y" in entry && "width" in entry && "height" in entry) {
+    // Format 0
+    x = cleanInt(Number(entry.x));
+    y = cleanInt(Number(entry.y));
+    width = cleanInt(Number(entry.width));
+    height = cleanInt(Number(entry.height));
+    rotation = entry.rotated ? 270 : 0;
+
+    originalWidth =
+      entry.originalWidth !== undefined ? cleanInt(Number(entry.originalWidth)) : width;
+    originalHeight =
+      entry.originalHeight !== undefined ? cleanInt(Number(entry.originalHeight)) : height;
+
+    const rawOffX = typeof entry.offsetX === "number" ? entry.offsetX : 0;
+    const rawOffY = typeof entry.offsetY === "number" ? entry.offsetY : 0;
+    offsetX = cleanInt((originalWidth - width) / 2 + rawOffX);
+    offsetY = cleanInt((originalHeight - height) / 2 - rawOffY);
+  } else {
+    throw createCodedError(
+      `Cocos plist frame "${name}" is missing rect/frame coordinates`,
+      "INVALID_ATLAS"
+    );
+  }
+
+  return normalizeRegion({
+    name,
+    x,
+    y,
+    width,
+    height,
+    rotation,
+    offsetX,
+    offsetY,
+    originalWidth,
+    originalHeight
+  });
+}
+
+/**
+ * Parse a Cocos2d / TexturePacker Apple XML `.plist` atlas (formats 0-3)
+ * into the normalized atlas model.
+ * @param {string} text
+ * @returns {{ pages: object[] }}
+ */
+function parseCocosPlist(text) {
+  const root = parseXml(text);
+  if (root.tag !== "plist") {
+    throw createCodedError(`Expected root <plist> element, got <${root.tag}>`, "INVALID_ATLAS");
+  }
+  if (root.children.length !== 1) {
+    throw createCodedError("Expected a single root value inside <plist>", "INVALID_ATLAS");
+  }
+
+  const doc = parsePlistValue(root.children[0]);
+  if (!isPlainObject(doc) || !isPlainObject(doc.frames)) {
+    throw createCodedError("Cocos plist is missing a valid 'frames' dict", "INVALID_ATLAS");
+  }
+
+  const metadata = isPlainObject(doc.metadata) ? doc.metadata : {};
+  if (
+    metadata.format !== undefined &&
+    metadata.format !== 0 &&
+    metadata.format !== 1 &&
+    metadata.format !== 2 &&
+    metadata.format !== 3
+  ) {
+    throw createCodedError(
+      `Unsupported Cocos plist format "${metadata.format}"; expected 0, 1, 2, or 3`,
+      "INVALID_ATLAS"
+    );
+  }
+
+  const image =
+    typeof metadata.realTextureFileName === "string" && metadata.realTextureFileName
+      ? metadata.realTextureFileName
+      : typeof metadata.textureFileName === "string"
+        ? metadata.textureFileName
+        : "";
+
+  let pageWidth = 0;
+  let pageHeight = 0;
+  if (typeof metadata.size === "string") {
+    const [w, h] = parseCocosPair(metadata.size, "size", "metadata");
+    pageWidth = cleanInt(w);
+    pageHeight = cleanInt(h);
+  }
+
+  const regions = Object.entries(doc.frames).map(([name, entry]) => parseCocosFrame(name, entry));
+
+  return {
+    pages: [
+      {
+        image,
+        width: pageWidth,
+        height: pageHeight,
+        regions
+      }
+    ]
+  };
+}
+
+module.exports = {
+  parseCocosPlist
+};

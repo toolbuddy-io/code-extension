@@ -1,16 +1,46 @@
 "use strict";
 
+const { parseXml } = require("./xml");
+
 const LIBGDX_KEY_REGEX = /^\s*(bounds|offsets|xy|size|orig|offset|rotate|index|format|filter|repeat|pma|scale)\s*:/;
 
 /**
  * Detect the format of an atlas text string.
  * @param {string} text
- * @returns {"libgdx" | "texturepacker-hash" | "texturepacker-array" | null}
+ * @returns {"libgdx" | "texturepacker-hash" | "texturepacker-array" | "sparrow-xml" | "cocos-plist" | null}
  */
 function detectAtlasFormat(text) {
   if (typeof text !== "string") return null;
   const trimmed = text.trim();
   if (!trimmed) return null;
+
+  if (trimmed[0] === "<") {
+    try {
+      const root = parseXml(trimmed);
+      if (root.tag === "TextureAtlas") {
+        return "sparrow-xml";
+      }
+      if (root.tag === "plist" && root.children.length === 1 && root.children[0].tag === "dict") {
+        const dictChildren = root.children[0].children;
+        for (let i = 0; i < dictChildren.length; i += 2) {
+          const keyNode = dictChildren[i];
+          const valNode = dictChildren[i + 1];
+          if (
+            keyNode &&
+            keyNode.tag === "key" &&
+            keyNode.text === "frames" &&
+            valNode &&
+            valNode.tag === "dict"
+          ) {
+            return "cocos-plist";
+          }
+        }
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
 
   if (trimmed[0] === "{" || trimmed[0] === "[") {
     try {
