@@ -2,6 +2,12 @@
 
 All notable changes to `@toolbuddyio/spine-bundle` will be documented in this file.
 
+## 0.1.1 - 2026-12-04
+
+### Changed
+
+- 0.1.1 — package.json metadata normalised (no code changes)
+
 ## 0.1.0 - 2026-12-04
 
 ### Added

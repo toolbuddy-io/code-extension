@@ -14,6 +14,7 @@ Spine Animation Player bundles the Spine Player runtime; each user needs their o
 | Package | What it does | npm | Source |
 | --- | --- | --- | --- |
 | `@toolbuddyio/spine-bundle` | Inspect and validate Spine export folders (skeleton, atlas, textures) from Node or CLI. | [npm](https://www.npmjs.com/package/@toolbuddyio/spine-bundle) | [packages/spine-bundle](packages/spine-bundle) |
+| `@toolbuddyio/atlas` | Read, write and convert sprite atlases (libGDX/Spine .atlas, TexturePacker JSON) and unpack sprite sheets into frames, in Node or CLI. | [npm](https://www.npmjs.com/package/@toolbuddyio/atlas) | [packages/atlas](packages/atlas) |
 
 ## Repository layout
 

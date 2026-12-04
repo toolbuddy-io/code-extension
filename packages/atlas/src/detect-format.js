@@ -1,0 +1,60 @@
+"use strict";
+
+const LIBGDX_KEY_REGEX = /^\s*(bounds|offsets|xy|size|orig|offset|rotate|index|format|filter|repeat|pma|scale)\s*:/;
+
+/**
+ * Detect the format of an atlas text string.
+ * @param {string} text
+ * @returns {"libgdx" | "texturepacker-hash" | "texturepacker-array" | null}
+ */
+function detectAtlasFormat(text) {
+  if (typeof text !== "string") return null;
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+
+  if (trimmed[0] === "{" || trimmed[0] === "[") {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        if (parsed.length > 0 && parsed[0] && typeof parsed[0] === "object" && parsed[0].frame) {
+          return "texturepacker-array";
+        }
+        return null;
+      }
+      if (parsed && typeof parsed === "object" && "frames" in parsed) {
+        if (Array.isArray(parsed.frames)) {
+          return "texturepacker-array";
+        }
+        if (parsed.frames && typeof parsed.frames === "object") {
+          return "texturepacker-hash";
+        }
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  const lines = trimmed.split(/\r?\n/);
+  if (lines.length < 2) return null;
+
+  let hasNonKeyHeaderLine = false;
+  let hasLibgdxProperty = false;
+
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    if (LIBGDX_KEY_REGEX.test(line)) {
+      if (hasNonKeyHeaderLine) {
+        hasLibgdxProperty = true;
+      }
+    } else if (!line.includes(":")) {
+      hasNonKeyHeaderLine = true;
+    }
+  }
+
+  return hasNonKeyHeaderLine && hasLibgdxProperty ? "libgdx" : null;
+}
+
+module.exports = {
+  detectAtlasFormat
+};

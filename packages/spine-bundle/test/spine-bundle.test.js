@@ -518,7 +518,7 @@ describe("CLI and ESM interop", () => {
 
     const ver = await runCli(["--version"]);
     assert.equal(ver.code, 0);
-    assert.equal(ver.stdout.trim(), "0.1.0");
+    assert.equal(ver.stdout.trim(), require("../package.json").version);
   });
 
   test("CLI returns exit code 2 on bad usage or missing directory", async () => {

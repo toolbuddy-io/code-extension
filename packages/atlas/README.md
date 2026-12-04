@@ -1,0 +1,274 @@
+# @toolbuddyio/atlas
+
+Read, write and convert sprite atlases (libGDX/Spine `.atlas`, TexturePacker JSON) and unpack sprite sheets into PNG frames, in Node.js or from the command line.
+
+Try it in the browser: [Sprite Sheet Unpacker](https://www.toolbuddy.io/sprite-sheet-unpacker) and [Texture Packer](https://www.toolbuddy.io/texturepacker).
+
+For packing sprite sheets directly inside VS Code, see the [Texture Packer VS Code extension](https://marketplace.visualstudio.com/items?itemName=toolbuddy.toolbuddy-texture-packer).
+
+## Install
+
+```sh
+npm install @toolbuddyio/atlas
+```
+
+For global CLI usage:
+
+```sh
+npm install -g @toolbuddyio/atlas
+```
+
+Requires Node.js >= 18.
+
+## Supported Formats
+
+| Format | Read | Write | Auto-detect value | Notes |
+| --- | --- | --- | --- | --- |
+| libGDX / Spine 3.x (`.atlas`) | Yes | Yes | `"libgdx"` | `xy`, `size`, `orig`, `offset`, `index`, `rotate: true\|false` |
+| libGDX / Spine 4.x (`.atlas`) | Yes | Yes | `"libgdx"` | `bounds`, `offsets`, `rotate: 90`, page `size:`/`pma:`, multi-page |
+| TexturePacker JSON Hash | Yes | Yes | `"texturepacker-hash"` | `frames` object keyed by frame name, `meta.image`, `meta.size` |
+| TexturePacker JSON Array | Yes | Yes | `"texturepacker-array"` | `frames` array with `filename` entries, `meta.image`, `meta.size` |
+| PNG sprite sheet | Input | Output | Magic bytes | Decoded and encoded with `pngjs` |
+| JPEG sprite sheet | Input | No | Magic bytes | Decoded with `jpeg-js`; unpacked frames are written as PNG |
+
+## CLI Usage
+
+```sh
+atlas unpack <image> [--atlas <file>] [--out <dir>] [--grid <cols>x<rows> | --cell <w>x<h>] [--no-restore-trim]
+atlas convert <in> --to libgdx|json-hash|json-array [--out <file>]
+atlas info <file>
+atlas --help
+atlas --version
+```
+
+### CLI Examples
+
+Unpack frames using an atlas file (format auto-detected):
+
+```sh
+atlas unpack spritesheet.png --atlas spritesheet.atlas --out ./frames
+```
+
+Unpack a sprite sheet automatically using alpha-island detection:
+
+```sh
+atlas unpack spritesheet.png
+```
+
+Slice a regular grid by columns and rows, or by cell size:
+
+```sh
+atlas unpack tiles.png --grid 4x2 --out ./tiles
+atlas unpack tiles.png --cell 32x32 --out ./tiles
+```
+
+Unpack trimmed regions without padding them back to their original canvas dimensions:
+
+```sh
+atlas unpack spritesheet.png --atlas spritesheet.json --no-restore-trim
+```
+
+Convert between atlas formats:
+
+```sh
+atlas convert spritesheet.atlas --to json-hash --out spritesheet.json
+atlas convert spritesheet.json --to libgdx --out spritesheet.atlas
+```
+
+Inspect an atlas file:
+
+```sh
+atlas info spritesheet.atlas
+```
+
+Exit codes: `0` on success, `1` on runtime or parse error, `2` on invalid CLI usage.
+
+## Normalized Atlas Model
+
+Every parser returns the same normalized object structure, allowing lossless conversion between formats and direct unpacking:
+
+```js
+{
+  pages: [
+    {
+      image: "sheet.png",
+      width: 512,
+      height: 512,
+      regions: [
+        {
+          name: "hero_idle",
+          x: 0,
+          y: 0,
+          width: 48,
+          height: 64,
+          rotated: false,
+          trimmed: true,
+          offsetX: 8,
+          offsetY: 4,
+          originalWidth: 64,
+          originalHeight: 72
+          // index?: number (included when present and not -1)
+        }
+      ]
+    }
+  ]
+}
+```
+
+Coordinate conventions in the normalized model:
+
+- `x`, `y` are top-left pixel coordinates on the atlas page.
+- `width`, `height` are the unrotated trimmed region dimensions (`spriteSourceSize.w/h` in TexturePacker; `size`/`bounds` width/height in libGDX). When `rotated` is `true`, the packed rectangle on the page occupies `height` pixels horizontally and `width` pixels vertically.
+- `offsetX`, `offsetY` are top-left offsets inside the `originalWidth` x `originalHeight` frame. When converting libGDX `offset` / `offsets` (whose `offsetY` is measured from the bottom edge), the parser/writer translates between bottom-up and top-down `offsetY`.
+
+## API Reference
+
+Both CommonJS (`require`) and ES module named imports (`import`) are supported.
+
+```js
+const {
+  parseLibgdxAtlas,
+  writeLibgdxAtlas,
+  parseTexturePackerJson,
+  writeTexturePackerJson,
+  detectAtlasFormat,
+  unpackAtlas,
+  detectSprites
+} = require("@toolbuddyio/atlas");
+```
+
+```js
+import {
+  parseLibgdxAtlas,
+  writeLibgdxAtlas,
+  parseTexturePackerJson,
+  writeTexturePackerJson,
+  detectAtlasFormat,
+  unpackAtlas,
+  detectSprites
+} from "@toolbuddyio/atlas";
+```
+
+### `detectAtlasFormat(text)`
+
+Detects the format of an atlas text string. Returns `"libgdx"`, `"texturepacker-hash"`, `"texturepacker-array"`, or `null`.
+
+```js
+const format = detectAtlasFormat(atlasText);
+```
+
+### `parseLibgdxAtlas(text)`
+
+Parses a libGDX / Spine `.atlas` string (3.x or 4.x style, single or multi-page) into the normalized model.
+
+```js
+const atlas = parseLibgdxAtlas(atlasText);
+```
+
+### `writeLibgdxAtlas(atlas, options)`
+
+Serializes a normalized atlas model to libGDX `.atlas` text.
+
+- `options.style`: `"4.x"` (default) or `"3.x"`.
+
+```js
+const text4x = writeLibgdxAtlas(atlas, { style: "4.x" });
+const text3x = writeLibgdxAtlas(atlas, { style: "3.x" });
+```
+
+### `parseTexturePackerJson(textOrObject)`
+
+Parses TexturePacker JSON Hash or JSON Array (as a JSON string or parsed object) into the normalized model.
+
+```js
+const atlas = parseTexturePackerJson(jsonText);
+```
+
+### `writeTexturePackerJson(atlas, options)`
+
+Serializes a normalized atlas model to formatted TexturePacker JSON string.
+
+- `options.layout`: `"hash"` (default) or `"array"`.
+
+```js
+const jsonHash = writeTexturePackerJson(atlas, { layout: "hash" });
+const jsonArray = writeTexturePackerJson(atlas, { layout: "array" });
+```
+
+### `unpackAtlas(imageBuffer, regionsOrPage, options)`
+
+Extracts individual sprite regions from a PNG or JPEG sheet buffer and returns an array of PNG buffers: `[{ name, png, width, height }]`.
+
+- `regionsOrPage`: a `region[]` array or an atlas page object (`atlas.pages[0]`).
+- `options.restoreTrim`: boolean (default `true`). When `true`, trimmed regions are padded back to `originalWidth` x `originalHeight` using `offsetX` and `offsetY`.
+- Throws an `Error` with `err.code === "UNSUPPORTED_IMAGE"` if `imageBuffer` is neither PNG nor JPEG.
+
+```js
+const fs = require("node:fs");
+
+const sheet = fs.readFileSync("spritesheet.png");
+const atlas = parseLibgdxAtlas(fs.readFileSync("spritesheet.atlas", "utf8"));
+const frames = unpackAtlas(sheet, atlas.pages[0], { restoreTrim: true });
+
+for (const frame of frames) {
+  fs.writeFileSync(`out/${frame.name}.png`, frame.png);
+}
+```
+
+### `detectSprites(imageBuffer, options)`
+
+Detects sprite regions in a PNG or JPEG sheet without an atlas file, returning normalized region objects named `sprite_000`, `sprite_001`, ...
+
+Alpha-island mode (`mode: "alpha"`, default):
+
+- `alphaThreshold`: minimum alpha byte `0..255` treated as opaque (default `1`).
+- `minSize`: minimum region width and height in pixels (default `2`).
+- `padding`: extra pixels added around each detected box, clamped to image bounds (default `0`).
+- `mergeDistance`: merge boxes whose horizontal and vertical gap is within this many pixels (default `0`).
+
+Detected islands use 8-connectivity and are sorted top-to-bottom then left-to-right with row grouping by vertical overlap.
+
+```js
+const regions = detectSprites(sheet, {
+  mode: "alpha",
+  alphaThreshold: 1,
+  minSize: 2,
+  padding: 0,
+  mergeDistance: 0
+});
+const frames = unpackAtlas(sheet, regions);
+```
+
+Grid mode (`mode: "grid"`):
+
+By column and row count:
+
+```js
+const regions = detectSprites(sheet, {
+  mode: "grid",
+  columns: 4,
+  rows: 2,
+  skipEmpty: true
+});
+```
+
+By cell size with optional margins and spacing:
+
+```js
+const regions = detectSprites(sheet, {
+  mode: "grid",
+  cellWidth: 32,
+  cellHeight: 32,
+  marginX: 2,
+  marginY: 2,
+  spacingX: 4,
+  spacingY: 4,
+  skipEmpty: true
+});
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+TexturePacker is a trademark of CodeAndWeb GmbH; libGDX and Spine names are used only to describe file formats. Not affiliated with CodeAndWeb, libGDX or Esoteric Software.

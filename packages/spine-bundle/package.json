@@ -1,6 +1,6 @@
 {
   "name": "@toolbuddyio/spine-bundle",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Inspect and validate Spine animation export folders (skeleton, atlas, textures) from Node or the command line.",
   "keywords": [
     "spine",
@@ -16,7 +16,7 @@
   "homepage": "https://www.toolbuddy.io/spine-viewer",
   "repository": {
     "type": "git",
-    "url": "https://github.com/toolbuddy-io/code-extension",
+    "url": "git+https://github.com/toolbuddy-io/code-extension.git",
     "directory": "packages/spine-bundle"
   },
   "bugs": "https://github.com/toolbuddy-io/code-extension/issues",
@@ -31,7 +31,7 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "spine-bundle": "./bin/spine-bundle.js"
+    "spine-bundle": "bin/spine-bundle.js"
   },
   "files": [
     "src",
