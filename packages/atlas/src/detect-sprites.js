@@ -11,7 +11,7 @@ function toDetectedRegion(index, box) {
     y: box.y,
     width: box.width,
     height: box.height,
-    rotated: false,
+    rotation: 0,
     trimmed: false,
     offsetX: 0,
     offsetY: 0,

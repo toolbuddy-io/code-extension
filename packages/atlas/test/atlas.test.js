@@ -119,6 +119,9 @@ coin
     // bottom offset 2 on origH 36 and h 30 -> top offsetY = 36 - 30 - 2 = 4
     assert.equal(parsed1.pages[0].regions[0].offsetY, 4);
     assert.equal(parsed1.pages[0].regions[0].index, undefined);
+    assert.equal(parsed1.pages[0].regions[0].rotation, 0);
+    assert.equal(parsed1.pages[0].regions[0].rotated, false);
+    assert.equal(parsed1.pages[0].regions[1].rotation, 90);
     assert.equal(parsed1.pages[0].regions[1].rotated, true);
     assert.equal(parsed1.pages[0].regions[1].index, 0);
 
@@ -127,7 +130,7 @@ coin
     assert.deepStrictEqual(parsed2, parsed1);
   });
 
-  it("round-trips libGDX 4.x style including multi-page, pma, bounds, offsets, rotate:90", () => {
+  it("round-trips libGDX 4.x style including multi-page, pma, bounds, offsets, rotate: 90/180/270", () => {
     const atlas4x = `page1.png
 size: 512, 256
 filter: Linear, Linear
@@ -139,6 +142,12 @@ sword
 shield
   bounds: 40, 8, 24, 24
   index: 2
+spear
+  rotate: 180
+  bounds: 70, 8, 10, 30
+axe
+  rotate: 270
+  bounds: 90, 8, 14, 20
 
 page2.png
 size: 256, 256
@@ -148,14 +157,26 @@ gem
 `;
     const parsed1 = parseLibgdxAtlas(atlas4x);
     assert.equal(parsed1.pages.length, 2);
+    assert.equal(parsed1.pages[0].regions[0].rotation, 90);
     assert.equal(parsed1.pages[0].regions[0].rotated, true);
     assert.equal(parsed1.pages[0].regions[0].trimmed, true);
+    assert.equal(parsed1.pages[0].regions[1].rotation, 0);
+    assert.equal(parsed1.pages[0].regions[1].rotated, false);
     assert.equal(parsed1.pages[0].regions[1].trimmed, false);
     assert.equal(parsed1.pages[0].regions[1].index, 2);
+    assert.equal(parsed1.pages[0].regions[2].rotation, 180);
+    assert.equal(parsed1.pages[0].regions[2].rotated, true);
+    assert.equal(parsed1.pages[0].regions[3].rotation, 270);
+    assert.equal(parsed1.pages[0].regions[3].rotated, true);
 
     const written = writeLibgdxAtlas(parsed1, { style: "4.x" });
     const parsed2 = parseLibgdxAtlas(written);
     assert.deepStrictEqual(parsed2, parsed1);
+
+    assert.throws(
+      () => writeLibgdxAtlas(parsed1, { style: "3.x" }),
+      (err) => err && err.code === "ROTATION_NOT_REPRESENTABLE"
+    );
   });
 });
 
@@ -185,6 +206,11 @@ describe("TexturePacker JSON parser and writer", () => {
     };
 
     const parsedHash = parseTexturePackerJson(tpHash);
+    assert.equal(parsedHash.pages[0].regions[0].rotation, 0);
+    assert.equal(parsedHash.pages[0].regions[0].rotated, false);
+    assert.equal(parsedHash.pages[0].regions[1].rotation, 270);
+    assert.equal(parsedHash.pages[0].regions[1].rotated, true);
+
     const writtenHash = writeTexturePackerJson(parsedHash, { layout: "hash" });
     assert.equal(detectAtlasFormat(writtenHash), "texturepacker-hash");
     assert.deepStrictEqual(parseTexturePackerJson(writtenHash), parsedHash);
@@ -194,46 +220,210 @@ describe("TexturePacker JSON parser and writer", () => {
     assert.deepStrictEqual(parseTexturePackerJson(writtenArray), parsedHash);
   });
 
-  it("converts cross-format while keeping all regions intact", () => {
-    const libgdx4 = `pack.png
+  it("handles cross-format conversion and throws ROTATION_NOT_REPRESENTABLE for incompatible rotations", () => {
+    // Unrotated regions round-trip across libGDX 4.x -> TexturePacker JSON -> libGDX 3.x
+    const libgdxUnrotated = `pack.png
 size: 128, 128
 filter: Linear, Linear
 item_a
   bounds: 2, 2, 16, 20
   offsets: 1, 3, 20, 26
-item_b
+`;
+    const fromLibgdxUnrotated = parseLibgdxAtlas(libgdxUnrotated);
+    const asJsonHash = writeTexturePackerJson(fromLibgdxUnrotated, { layout: "hash" });
+    const fromJsonUnrotated = parseTexturePackerJson(asJsonHash);
+    const backToLibgdx3 = writeLibgdxAtlas(fromJsonUnrotated, { style: "3.x" });
+    assert.deepStrictEqual(parseLibgdxAtlas(backToLibgdx3), fromLibgdxUnrotated);
+
+    // libGDX rotate: 90 (CCW) cannot be represented in TexturePacker JSON (which only has 90° CW = 270° CCW)
+    const libgdxRotate90 = `pack.png
+size: 128, 128
+filter: Linear, Linear
+item_90
   rotate: 90
   bounds: 30, 2, 10, 22
 `;
-    const fromLibgdx = parseLibgdxAtlas(libgdx4);
-    const asJsonHash = writeTexturePackerJson(fromLibgdx, { layout: "hash" });
-    const fromJson = parseTexturePackerJson(asJsonHash);
-    const backToLibgdx3 = writeLibgdxAtlas(fromJson, { style: "3.x" });
-    const roundTripped = parseLibgdxAtlas(backToLibgdx3);
+    assert.throws(
+      () => writeTexturePackerJson(parseLibgdxAtlas(libgdxRotate90), { layout: "hash" }),
+      (err) => err && err.code === "ROTATION_NOT_REPRESENTABLE"
+    );
 
-    assert.deepStrictEqual(roundTripped, fromLibgdx);
+    // libGDX rotate: 180 cannot be represented in TexturePacker JSON either
+    const libgdxRotate180 = `pack.png
+size: 128, 128
+filter: Linear, Linear
+item_180
+  rotate: 180
+  bounds: 30, 2, 10, 22
+`;
+    assert.throws(
+      () => writeTexturePackerJson(parseLibgdxAtlas(libgdxRotate180), { layout: "array" }),
+      (err) => err && err.code === "ROTATION_NOT_REPRESENTABLE"
+    );
+
+    // TexturePacker rotated: true (90° CW = 270° CCW) -> libGDX 4.x writes rotate: 270 and round-trips
+    const tpRotated = {
+      frames: {
+        "item_cw.png": {
+          frame: { x: 10, y: 20, w: 12, h: 18 },
+          rotated: true,
+          trimmed: false,
+          spriteSourceSize: { x: 0, y: 0, w: 12, h: 18 },
+          sourceSize: { w: 12, h: 18 }
+        }
+      },
+      meta: { image: "pack.png", size: { w: 128, h: 128 } }
+    };
+    const fromTp = parseTexturePackerJson(tpRotated);
+    assert.equal(fromTp.pages[0].regions[0].rotation, 270);
+    const asLibgdx4 = writeLibgdxAtlas(fromTp, { style: "4.x" });
+    assert.match(asLibgdx4, /^\s*rotate: 270$/m);
+    const reparsedLibgdx4 = parseLibgdxAtlas(asLibgdx4);
+    assert.deepStrictEqual(reparsedLibgdx4, fromTp);
+    const backToTp = parseTexturePackerJson(writeTexturePackerJson(reparsedLibgdx4));
+    assert.deepStrictEqual(backToTp, fromTp);
   });
 });
 
-describe("unpackAtlas", () => {
-  it("correctly un-rotates a 90-degree clockwise rotated asymmetric sprite", () => {
-    // Original asymmetric sprite: 6 wide x 4 tall
-    const origW = 6;
-    const origH = 4;
-    const origPng = createBlankPng(origW, origH);
-    // Draw an asymmetric L-shape with distinct corner colors
-    for (let y = 0; y < origH; y++) {
-      setPixel(origPng, 0, y, 255, 0, 0, 255); // left stem red
-    }
-    for (let x = 0; x < origW; x++) {
-      setPixel(origPng, x, origH - 1, 0, 255, 0, 255); // bottom bar green
-    }
-    setPixel(origPng, 0, 0, 255, 255, 0, 255); // top-left yellow
-    setPixel(origPng, origW - 1, 0, 0, 0, 255, 255); // top-right blue dot
-    setPixel(origPng, origW - 1, origH - 1, 255, 0, 255, 255); // bottom-right magenta
+function createAsymmetricSprite3x5() {
+  const origW = 3;
+  const origH = 5;
+  const png = createBlankPng(origW, origH);
+  fillRect(png, 0, 0, origW, origH, 40, 80, 120, 255);
+  // Left edge green, unique top-left yellow, top-right red, middle magenta, bottom-right blue
+  for (let y = 0; y < origH; y++) {
+    setPixel(png, 0, y, 0, 255, 0, 255);
+  }
+  setPixel(png, 0, 0, 255, 255, 0, 255);
+  setPixel(png, origW - 1, 0, 255, 0, 0, 255);
+  setPixel(png, 1, 2, 255, 0, 255, 255);
+  setPixel(png, origW - 1, origH - 1, 0, 0, 255, 255);
+  return png;
+}
 
-    // Pack into a 16x16 sheet at (3, 5) rotated 90 degrees clockwise:
-    // (sx, sy) -> (px = origH - 1 - sy, py = sx), packed box is origH x origW (4 x 6)
+describe("unpackAtlas", () => {
+  it("unpacks libGDX rotate: true (3.x) and rotate: 90 (4.x) stored 90° CCW", () => {
+    const origPng = createAsymmetricSprite3x5();
+    const origW = origPng.width; // 3
+    const origH = origPng.height; // 5
+
+    // Page holds the 3x5 sprite rotated 90° COUNTER-CLOCKWISE:
+    // (sx, sy) -> (px = sy, py = origW - 1 - sx); packed box is origH x origW (5 x 3).
+    const sheet = createBlankPng(16, 16);
+    const packX = 4;
+    const packY = 6;
+    for (let sy = 0; sy < origH; sy++) {
+      for (let sx = 0; sx < origW; sx++) {
+        const [r, g, b, a] = getPixel(origPng, sx, sy);
+        const px = sy;
+        const py = origW - 1 - sx;
+        setPixel(sheet, packX + px, packY + py, r, g, b, a);
+      }
+    }
+    const sheetBuf = encodePng(sheet);
+
+    const atlas3x = parseLibgdxAtlas(`sheet.png
+size: 16, 16
+asym
+  rotate: true
+  xy: ${packX}, ${packY}
+  size: ${origW}, ${origH}
+  orig: ${origW}, ${origH}
+  offset: 0, 0
+  index: -1
+`);
+    const frames3x = unpackAtlas(sheetBuf, atlas3x.pages[0]);
+    assert.equal(frames3x.length, 1);
+    assert.equal(frames3x[0].width, origW);
+    assert.equal(frames3x[0].height, origH);
+    const decoded3x = PNG.sync.read(frames3x[0].png);
+    assert.deepStrictEqual(Buffer.from(decoded3x.data), Buffer.from(origPng.data));
+
+    const atlas4x = parseLibgdxAtlas(`sheet.png
+size: 16, 16
+asym
+  rotate: 90
+  bounds: ${packX}, ${packY}, ${origW}, ${origH}
+`);
+    const frames4x = unpackAtlas(sheetBuf, atlas4x.pages[0]);
+    assert.equal(frames4x.length, 1);
+    const decoded4x = PNG.sync.read(frames4x[0].png);
+    assert.deepStrictEqual(Buffer.from(decoded4x.data), Buffer.from(origPng.data));
+  });
+
+  it("unpacks libGDX rotate: 180 stored 180° CCW", () => {
+    const origPng = createAsymmetricSprite3x5();
+    const origW = origPng.width; // 3
+    const origH = origPng.height; // 5
+
+    // Page holds the 3x5 sprite rotated 180° COUNTER-CLOCKWISE:
+    // (sx, sy) -> (px = origW - 1 - sx, py = origH - 1 - sy); packed box is origW x origH (3 x 5).
+    const sheet = createBlankPng(16, 16);
+    const packX = 5;
+    const packY = 3;
+    for (let sy = 0; sy < origH; sy++) {
+      for (let sx = 0; sx < origW; sx++) {
+        const [r, g, b, a] = getPixel(origPng, sx, sy);
+        const px = origW - 1 - sx;
+        const py = origH - 1 - sy;
+        setPixel(sheet, packX + px, packY + py, r, g, b, a);
+      }
+    }
+
+    const atlas4x = parseLibgdxAtlas(`sheet.png
+size: 16, 16
+asym180
+  rotate: 180
+  bounds: ${packX}, ${packY}, ${origW}, ${origH}
+`);
+    const frames = unpackAtlas(encodePng(sheet), atlas4x.pages[0]);
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].width, origW);
+    assert.equal(frames[0].height, origH);
+    const decoded = PNG.sync.read(frames[0].png);
+    assert.deepStrictEqual(Buffer.from(decoded.data), Buffer.from(origPng.data));
+  });
+
+  it("unpacks libGDX rotate: 270 stored 270° CCW (90° CW)", () => {
+    const origPng = createAsymmetricSprite3x5();
+    const origW = origPng.width; // 3
+    const origH = origPng.height; // 5
+
+    // Page holds the 3x5 sprite rotated 270° COUNTER-CLOCKWISE (= 90° CLOCKWISE):
+    // (sx, sy) -> (px = origH - 1 - sy, py = sx); packed box is origH x origW (5 x 3).
+    const sheet = createBlankPng(16, 16);
+    const packX = 2;
+    const packY = 7;
+    for (let sy = 0; sy < origH; sy++) {
+      for (let sx = 0; sx < origW; sx++) {
+        const [r, g, b, a] = getPixel(origPng, sx, sy);
+        const px = origH - 1 - sy;
+        const py = sx;
+        setPixel(sheet, packX + px, packY + py, r, g, b, a);
+      }
+    }
+
+    const atlas4x = parseLibgdxAtlas(`sheet.png
+size: 16, 16
+asym270
+  rotate: 270
+  bounds: ${packX}, ${packY}, ${origW}, ${origH}
+`);
+    const frames = unpackAtlas(encodePng(sheet), atlas4x.pages[0]);
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].width, origW);
+    assert.equal(frames[0].height, origH);
+    const decoded = PNG.sync.read(frames[0].png);
+    assert.deepStrictEqual(Buffer.from(decoded.data), Buffer.from(origPng.data));
+  });
+
+  it("unpacks TexturePacker rotated: true stored 90° CW (270° CCW)", () => {
+    const origPng = createAsymmetricSprite3x5();
+    const origW = origPng.width; // 3
+    const origH = origPng.height; // 5
+
+    // Page holds the 3x5 sprite rotated 90° CLOCKWISE (= 270° COUNTER-CLOCKWISE):
+    // (sx, sy) -> (px = origH - 1 - sy, py = sx); packed box is origH x origW (5 x 3).
     const sheet = createBlankPng(16, 16);
     const packX = 3;
     const packY = 5;
@@ -246,28 +436,24 @@ describe("unpackAtlas", () => {
       }
     }
 
-    const frames = unpackAtlas(encodePng(sheet), [
-      {
-        name: "asym",
-        x: packX,
-        y: packY,
-        width: origW,
-        height: origH,
-        rotated: true,
-        trimmed: false,
-        offsetX: 0,
-        offsetY: 0,
-        originalWidth: origW,
-        originalHeight: origH
-      }
-    ]);
+    const tpAtlas = parseTexturePackerJson({
+      frames: {
+        asym: {
+          frame: { x: packX, y: packY, w: origW, h: origH },
+          rotated: true,
+          trimmed: false,
+          spriteSourceSize: { x: 0, y: 0, w: origW, h: origH },
+          sourceSize: { w: origW, h: origH }
+        }
+      },
+      meta: { image: "sheet.png", size: { w: 16, h: 16 } }
+    });
 
+    const frames = unpackAtlas(encodePng(sheet), tpAtlas.pages[0]);
     assert.equal(frames.length, 1);
     assert.equal(frames[0].width, origW);
     assert.equal(frames[0].height, origH);
     const decoded = PNG.sync.read(frames[0].png);
-    assert.equal(decoded.width, origW);
-    assert.equal(decoded.height, origH);
     assert.deepStrictEqual(Buffer.from(decoded.data), Buffer.from(origPng.data));
   });
 
@@ -281,7 +467,7 @@ describe("unpackAtlas", () => {
       y: 3,
       width: 4,
       height: 5,
-      rotated: false,
+      rotation: 0,
       trimmed: true,
       offsetX: 3,
       offsetY: 2,
@@ -316,7 +502,7 @@ describe("unpackAtlas", () => {
         y: 2,
         width: 8,
         height: 6,
-        rotated: false,
+        rotation: 0,
         trimmed: false,
         offsetX: 0,
         offsetY: 0,

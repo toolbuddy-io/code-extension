@@ -118,7 +118,7 @@ function parsePageBlock(blockLines) {
         y: 0,
         width: 0,
         height: 0,
-        rotated: false,
+        rotation: 0,
         offsetX: 0,
         rawOffsetY: 0,
         hasOffset: false,
@@ -152,7 +152,7 @@ function parsePageBlock(blockLines) {
         y: 0,
         width: 0,
         height: 0,
-        rotated: false,
+        rotation: 0,
         offsetX: 0,
         rawOffsetY: 0,
         hasOffset: false,
@@ -224,17 +224,22 @@ function applyRegionProperty(region, key, value) {
     }
     case "rotate": {
       const lower = value.toLowerCase();
-      if (lower === "true" || lower === "90") {
-        region.rotated = true;
-      } else if (lower === "false" || lower === "0") {
-        region.rotated = false;
-      } else {
+      if (lower === "true") {
+        region.rotation = 90;
+      } else if (lower === "false") {
+        region.rotation = 0;
+      } else if (/^-?\d+$/.test(value)) {
         const deg = Number.parseInt(value, 10);
-        if (Number.isFinite(deg)) {
-          region.rotated = deg !== 0;
+        if (deg === 0 || deg === 90 || deg === 180 || deg === 270) {
+          region.rotation = deg;
         } else {
-          throw createCodedError(`Invalid libGDX 'rotate' value: "${value}"`, "INVALID_ATLAS");
+          throw createCodedError(
+            `Invalid libGDX 'rotate' angle: "${value}" (expected 0, 90, 180, or 270)`,
+            "INVALID_ATLAS"
+          );
         }
+      } else {
+        throw createCodedError(`Invalid libGDX 'rotate' value: "${value}"`, "INVALID_ATLAS");
       }
       break;
     }
@@ -265,7 +270,7 @@ function finalizeRegion(raw) {
     y: raw.y,
     width: raw.width,
     height: raw.height,
-    rotated: raw.rotated,
+    rotation: raw.rotation,
     offsetX: raw.offsetX,
     offsetY,
     originalWidth,
@@ -316,8 +321,8 @@ function writeLibgdxAtlas(atlas, options = {}) {
       const bottomOffsetY = r.originalHeight - r.height - r.offsetY;
 
       if (style === "4.x") {
-        if (r.rotated) {
-          out.push("  rotate: 90");
+        if (r.rotation !== 0) {
+          out.push(`  rotate: ${r.rotation}`);
         }
         out.push(`  bounds: ${r.x}, ${r.y}, ${r.width}, ${r.height}`);
         if (
@@ -333,7 +338,13 @@ function writeLibgdxAtlas(atlas, options = {}) {
           out.push(`  index: ${r.index}`);
         }
       } else {
-        out.push(`  rotate: ${r.rotated ? "true" : "false"}`);
+        if (r.rotation === 180 || r.rotation === 270) {
+          throw createCodedError(
+            `Region "${r.name}" has rotation ${r.rotation}° CCW, which cannot be represented in libGDX 3.x format (only 0° and 90° CCW are supported; use style "4.x" or re-pack)`,
+            "ROTATION_NOT_REPRESENTABLE"
+          );
+        }
+        out.push(`  rotate: ${r.rotation === 90 ? "true" : "false"}`);
         out.push(`  xy: ${r.x}, ${r.y}`);
         out.push(`  size: ${r.width}, ${r.height}`);
         out.push(`  orig: ${r.originalWidth}, ${r.originalHeight}`);

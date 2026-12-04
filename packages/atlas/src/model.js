@@ -1,5 +1,33 @@
 "use strict";
 
+const VALID_ROTATIONS = new Set([0, 90, 180, 270]);
+
+/**
+ * Resolve region rotation in degrees counter-clockwise (0, 90, 180, or 270).
+ * Falls back to `raw.rotated` (270° CCW = 90° CW) when `raw.rotation` is omitted.
+ * @param {object} raw
+ * @returns {0 | 90 | 180 | 270}
+ */
+function normalizeRotation(raw) {
+  if (raw && raw.rotation !== undefined && raw.rotation !== null) {
+    if (typeof raw.rotation !== "number" || !Number.isFinite(raw.rotation)) {
+      throw createCodedError(
+        `Invalid region rotation "${raw.rotation}"; expected 0, 90, 180, or 270`,
+        "INVALID_REGION"
+      );
+    }
+    const deg = Math.trunc(raw.rotation);
+    if (!VALID_ROTATIONS.has(deg)) {
+      throw createCodedError(
+        `Invalid region rotation ${raw.rotation}; expected 0, 90, 180, or 270`,
+        "INVALID_REGION"
+      );
+    }
+    return deg;
+  }
+  return raw && raw.rotated ? 270 : 0;
+}
+
 /**
  * Create an Error with an attached machine-readable `code` property.
  * @param {string} message
@@ -30,7 +58,8 @@ function normalizeRegion(raw) {
   const y = toInt(raw.y, 0);
   const width = toInt(raw.width, 0);
   const height = toInt(raw.height, 0);
-  const rotated = Boolean(raw.rotated);
+  const rotation = normalizeRotation(raw);
+  const rotated = rotation !== 0;
   const offsetX = toInt(raw.offsetX, 0);
   const offsetY = toInt(raw.offsetY, 0);
   const originalWidth = toInt(raw.originalWidth, width);
@@ -49,6 +78,7 @@ function normalizeRegion(raw) {
     y,
     width,
     height,
+    rotation,
     rotated,
     trimmed,
     offsetX,
@@ -105,6 +135,7 @@ function toInt(value, fallback) {
 
 module.exports = {
   createCodedError,
+  normalizeRotation,
   normalizeRegion,
   normalizePage,
   normalizeAtlas

@@ -45,7 +45,8 @@ function parseTexturePackerJson(textOrObject) {
     const frame = item.frame;
     const sss = item.spriteSourceSize;
     const ss = item.sourceSize;
-    const rotated = Boolean(item.rotated);
+    // TexturePacker rotated:true means stored 90° clockwise on the sheet = 270° counter-clockwise.
+    const rotation = item.rotated ? 270 : 0;
 
     // Unrotated trimmed size matches spriteSourceSize when present, or frame otherwise.
     const width = sss?.w ?? frame.w;
@@ -61,7 +62,7 @@ function parseTexturePackerJson(textOrObject) {
       y: frame.y,
       width,
       height,
-      rotated,
+      rotation,
       trimmed: item.trimmed,
       offsetX,
       offsetY,
@@ -106,13 +107,21 @@ function writeTexturePackerJson(atlas, options = {}) {
   const pageIdx = options.pageIndex ?? 0;
   const page = normalized.pages[pageIdx] ?? { image: "", width: 0, height: 0, regions: [] };
 
-  const toFrameBody = (r) => ({
-    frame: { x: r.x, y: r.y, w: r.width, h: r.height },
-    rotated: Boolean(r.rotated),
-    trimmed: Boolean(r.trimmed),
-    spriteSourceSize: { x: r.offsetX, y: r.offsetY, w: r.width, h: r.height },
-    sourceSize: { w: r.originalWidth, h: r.originalHeight }
-  });
+  const toFrameBody = (r) => {
+    if (r.rotation === 90 || r.rotation === 180) {
+      throw createCodedError(
+        `Region "${r.name}" has rotation ${r.rotation}° CCW, which cannot be represented in TexturePacker JSON (TexturePacker only supports 0° or 270° CCW / 90° CW; re-pack the sheet to convert)`,
+        "ROTATION_NOT_REPRESENTABLE"
+      );
+    }
+    return {
+      frame: { x: r.x, y: r.y, w: r.width, h: r.height },
+      rotated: r.rotation === 270,
+      trimmed: Boolean(r.trimmed),
+      spriteSourceSize: { x: r.offsetX, y: r.offsetY, w: r.width, h: r.height },
+      sourceSize: { w: r.originalWidth, h: r.originalHeight }
+    };
+  };
 
   let frames;
   if (layout === "hash") {

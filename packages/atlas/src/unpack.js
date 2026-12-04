@@ -1,11 +1,12 @@
 "use strict";
 
 const { decodeImage, encodePng } = require("./image");
-const { createCodedError } = require("./model");
+const { createCodedError, normalizeRotation } = require("./model");
 
 /**
  * Extract sprite frames from an atlas sheet image buffer.
- * Handles 90-degree clockwise rotated regions (inverse 90-degree CCW)
+ * Restores regions stored rotated by `rotation` degrees counter-clockwise
+ * (0, 90, 180, or 270) by rotating page pixels clockwise by `rotation`,
  * and restores trimmed transparent margins when `restoreTrim` is true.
  *
  * @param {Buffer | Uint8Array} imageBuffer
@@ -38,7 +39,7 @@ function unpackAtlas(imageBuffer, regionsOrPage, options = {}) {
     const y = Math.trunc(r.y ?? 0);
     const width = Math.trunc(r.width ?? 0);
     const height = Math.trunc(r.height ?? 0);
-    const rotated = Boolean(r.rotated);
+    const rotation = normalizeRotation(r);
     const offsetX = Math.trunc(r.offsetX ?? 0);
     const offsetY = Math.trunc(r.offsetY ?? 0);
     const originalWidth = Math.trunc(r.originalWidth ?? width);
@@ -51,8 +52,9 @@ function unpackAtlas(imageBuffer, regionsOrPage, options = {}) {
         originalHeight !== height
     );
 
-    const packedW = rotated ? height : width;
-    const packedH = rotated ? width : height;
+    const swapped = rotation === 90 || rotation === 270;
+    const packedW = swapped ? height : width;
+    const packedH = swapped ? width : height;
 
     if (
       width <= 0 ||
@@ -70,19 +72,29 @@ function unpackAtlas(imageBuffer, regionsOrPage, options = {}) {
 
     const unrotated = new Uint8Array(width * height * 4);
 
-    if (!rotated) {
+    if (rotation === 0) {
       for (let dy = 0; dy < height; dy++) {
         const srcStart = ((y + dy) * sheetW + x) * 4;
         const dstStart = dy * width * 4;
         unrotated.set(sheetData.subarray(srcStart, srcStart + width * 4), dstStart);
       }
     } else {
-      // Packing rotated 90 degrees clockwise: (sx, sy) -> (px = height - 1 - sy, py = sx).
-      // Inverse (90 degrees counter-clockwise): read packed (px, py) at (x + height - 1 - dy, y + dx).
+      // Region on the page is rotated `rotation` degrees CCW; restore by rotating CW by `rotation`.
       for (let dy = 0; dy < height; dy++) {
-        const sx = x + (height - 1 - dy);
         for (let dx = 0; dx < width; dx++) {
-          const sy = y + dx;
+          let sx;
+          let sy;
+          if (rotation === 90) {
+            sx = x + dy;
+            sy = y + (width - 1 - dx);
+          } else if (rotation === 180) {
+            sx = x + (width - 1 - dx);
+            sy = y + (height - 1 - dy);
+          } else {
+            // rotation === 270 (90 degrees CW on page)
+            sx = x + (height - 1 - dy);
+            sy = y + dx;
+          }
           const srcIdx = (sy * sheetW + sx) * 4;
           const dstIdx = (dy * width + dx) * 4;
           unrotated[dstIdx] = sheetData[srcIdx];

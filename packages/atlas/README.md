@@ -25,7 +25,7 @@ Requires Node.js >= 18.
 | Format | Read | Write | Auto-detect value | Notes |
 | --- | --- | --- | --- | --- |
 | libGDX / Spine 3.x (`.atlas`) | Yes | Yes | `"libgdx"` | `xy`, `size`, `orig`, `offset`, `index`, `rotate: true\|false` |
-| libGDX / Spine 4.x (`.atlas`) | Yes | Yes | `"libgdx"` | `bounds`, `offsets`, `rotate: 90`, page `size:`/`pma:`, multi-page |
+| libGDX / Spine 4.x (`.atlas`) | Yes | Yes | `"libgdx"` | `bounds`, `offsets`, `rotate: 90\|180\|270`, page `size:`/`pma:`, multi-page |
 | TexturePacker JSON Hash | Yes | Yes | `"texturepacker-hash"` | `frames` object keyed by frame name, `meta.image`, `meta.size` |
 | TexturePacker JSON Array | Yes | Yes | `"texturepacker-array"` | `frames` array with `filename` entries, `meta.image`, `meta.size` |
 | PNG sprite sheet | Input | Output | Magic bytes | Decoded and encoded with `pngjs` |
@@ -101,6 +101,7 @@ Every parser returns the same normalized object structure, allowing lossless con
           y: 0,
           width: 48,
           height: 64,
+          rotation: 0,
           rotated: false,
           trimmed: true,
           offsetX: 8,
@@ -120,6 +121,18 @@ Coordinate conventions in the normalized model:
 - `x`, `y` are top-left pixel coordinates on the atlas page.
 - `width`, `height` are the unrotated trimmed region dimensions (`spriteSourceSize.w/h` in TexturePacker; `size`/`bounds` width/height in libGDX). When `rotated` is `true`, the packed rectangle on the page occupies `height` pixels horizontally and `width` pixels vertically.
 - `offsetX`, `offsetY` are top-left offsets inside the `originalWidth` x `originalHeight` frame. When converting libGDX `offset` / `offsets` (whose `offsetY` is measured from the bottom edge), the parser/writer translates between bottom-up and top-down `offsetY`.
+
+### Rotation conventions
+
+`rotation` in the normalized model is always the number of degrees **counter-clockwise** (`0`, `90`, `180`, or `270`) that the region is stored rotated on the atlas page; `rotated` is a derived convenience boolean (`rotation !== 0`).
+
+- **libGDX / Spine (`.atlas`)** stores regions rotated **counter-clockwise**:
+  - 3.x: `rotate: false` → `0`, `rotate: true` → `90` (90° CCW). `180` and `270` cannot be represented in 3.x.
+  - 4.x: `rotate: 90` / `180` / `270` → `90`, `180`, or `270` CCW.
+- **CodeAndWeb TexturePacker JSON** stores rotated regions **90° clockwise**, which equals **270° counter-clockwise**:
+  - `rotated: false` → `0`, `rotated: true` → `270`.
+- **Packed rectangle on the page**: for `90` and `270`, the packed rectangle on the sheet is `height` pixels wide by `width` pixels tall; for `0` and `180`, it is `width` by `height`.
+- **Cross-format conversion**: converting a region whose rotation cannot be represented in the target format without re-packing (e.g. libGDX `rotate: 90` or `180` → TexturePacker JSON, or `180`/`270` → libGDX 3.x) throws an `Error` with `err.code === "ROTATION_NOT_REPRESENTABLE"`. Converting `0` works in all formats, and TexturePacker `rotated: true` (`270`) converts cleanly to libGDX 4.x (`rotate: 270`).
 
 ## API Reference
 
