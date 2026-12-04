@@ -1,40 +1,42 @@
-# ToolBuddy VS Code Extensions
+# ToolBuddy Developer Tools
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+Open-source VS Code extensions and npm packages from [ToolBuddy](https://www.toolbuddy.io), free browser tools for PDF, image, video, audio and game-dev work.
 
-Open-source VS Code extensions from ToolBuddy.
+| Name | What it does | VS Code Marketplace | Open VSX | Web version |
+| --- | --- | --- | --- | --- |
+| Spine Animation Player | Preview Spine 3.7 and 3.8 export folders in VS Code. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=toolbuddy.toolbuddy-spine-viewer) | coming soon | [toolbuddy.io/spine-viewer](https://www.toolbuddy.io/spine-viewer) |
+| Texture Packer | Create sprite atlases from nested image folders inside VS Code. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=toolbuddy.toolbuddy-texture-packer) | coming soon | [toolbuddy.io/texturepacker](https://www.toolbuddy.io/texturepacker) |
 
-## Table of Contents
+## Repository layout
 
-- [Overview](#overview)
-- [Extensions](#extensions)
-- [Contributing](#contributing)
-- [Support](#support)
-- [License](#license)
+- `extensions/spine-viewer/` - Spine Animation Player VS Code extension
+- `extensions/texture-packer/` - Texture Packer VS Code extension
+- `packages/` - Shared npm packages
 
-## Overview
+## Development
 
-This repository hosts ToolBuddy's VS Code extension projects.
-Each extension is released independently.
+Install workspace dependencies from the repository root:
 
-## Extensions
+```sh
+npm install
+```
 
-| Extension | Purpose |
-| --- | --- |
-| Spine Viewer | Preview and play Spine export folders in VS Code. |
-| Texture Packer | Create sprite atlases from image folders in VS Code. |
+Run tests across all workspaces:
+
+```sh
+npm test
+```
+
+Package an extension from inside its directory:
+
+```sh
+cd extensions/spine-viewer
+npx @vscode/vsce package
+```
 
 ## Contributing
 
-Contributions are welcome.
-
-- Open an issue first for major changes.
-- Submit focused pull requests with a clear change description.
-- Keep each pull request scoped to a single feature or fix.
-
-## Support
-
-- Issues and feature requests: [GitHub Issues](https://github.com/toolbuddy-io/code-extension/issues)
+Issues and pull requests are welcome at [GitHub Issues](https://github.com/toolbuddy-io/code-extension/issues).
 
 ## License
 

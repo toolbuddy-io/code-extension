@@ -1,0 +1,12 @@
+{
+  "name": "toolbuddy-code-extension",
+  "private": true,
+  "workspaces": [
+    "extensions/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "npm test --workspaces --if-present"
+  },
+  "license": "MIT"
+}
