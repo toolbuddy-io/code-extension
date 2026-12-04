@@ -7,6 +7,8 @@ Open-source VS Code extensions and npm packages from [ToolBuddy](https://www.too
 | Spine Animation Player | Preview Spine 3.7 and 3.8 export folders in VS Code. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=toolbuddy.toolbuddy-spine-viewer) | coming soon | [toolbuddy.io/spine-viewer](https://www.toolbuddy.io/spine-viewer) |
 | Texture Packer | Create sprite atlases from nested image folders inside VS Code. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=toolbuddy.toolbuddy-texture-packer) | coming soon | [toolbuddy.io/texturepacker](https://www.toolbuddy.io/texturepacker) |
 
+Spine Animation Player bundles the Spine Player runtime; each user needs their own Spine Editor license (see the extension README).
+
 ## Repository layout
 
 - `extensions/spine-viewer/` - Spine Animation Player VS Code extension

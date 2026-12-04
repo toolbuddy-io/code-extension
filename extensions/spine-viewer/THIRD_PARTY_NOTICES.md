@@ -12,4 +12,4 @@ ToolBuddy's own extension code is licensed under the MIT License (see [LICENSE](
   - `vendor/spine/3.7/spine-player.js`, `vendor/spine/3.7/spine-player.css` — licence text at [vendor/spine/3.7/LICENSE](vendor/spine/3.7/LICENSE)
   - `vendor/spine/3.8/spine-player.js`, `vendor/spine/3.8/spine-player.css` — licence text at [vendor/spine/3.8/LICENSE](vendor/spine/3.8/LICENSE)
 
-> Using the Spine Runtimes requires a Spine Editor licence held by the integrator (ToolBuddy) or by each user, per the Spine Runtimes License.
+> Under the Spine Runtimes License, each user of this extension must hold their own Spine Editor license from Esoteric Software LLC (https://esotericsoftware.com/spine-purchase).

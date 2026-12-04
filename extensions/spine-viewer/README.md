@@ -4,6 +4,9 @@ Spine Animation Player brings Spine export preview directly into Visual Studio C
 
 Not affiliated with or endorsed by Esoteric Software. Spine is a trademark of Esoteric Software LLC.
 
+## Spine license requirement
+This extension bundles the official Spine Player runtime by Esoteric Software LLC under the [Spine Runtimes License](https://esotericsoftware.com/spine-runtimes-license). Under that license, **each user of this extension must hold their own Spine Editor license** (any edition) from [Esoteric Software](https://esotericsoftware.com/spine-purchase). ToolBuddy's own code is MIT licensed and free; the Spine Editor license is between you and Esoteric Software.
+
 ## Features
 
 - Folder context command in Explorer: `ToolBuddy: Open Spine Player`
