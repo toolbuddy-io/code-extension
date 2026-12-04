@@ -9,6 +9,12 @@ Open-source VS Code extensions and npm packages from [ToolBuddy](https://www.too
 
 Spine Animation Player bundles the Spine Player runtime; each user needs their own Spine Editor license (see the extension README).
 
+## npm packages
+
+| Package | What it does | npm | Source |
+| --- | --- | --- | --- |
+| `@toolbuddyio/spine-bundle` | Inspect and validate Spine export folders (skeleton, atlas, textures) from Node or CLI. | [npm](https://www.npmjs.com/package/@toolbuddyio/spine-bundle) | [packages/spine-bundle](packages/spine-bundle) |
+
 ## Repository layout
 
 - `extensions/spine-viewer/` - Spine Animation Player VS Code extension
