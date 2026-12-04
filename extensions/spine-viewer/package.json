@@ -54,15 +54,6 @@
     "animation",
     "vscode"
   ],
-  "files": [
-    "src/**",
-    "media/**",
-    "vendor/**",
-    "assets/**",
-    "README.md",
-    "LICENSE",
-    "package.json"
-  ],
   "bugs": {
     "url": "https://github.com/toolbuddy-io/code-extension/issues"
   }

@@ -40,4 +40,8 @@ Issues and pull requests are welcome at [GitHub Issues](https://github.com/toolb
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+ToolBuddy code is MIT licensed. Third-party components keep their own licences; see THIRD_PARTY_NOTICES.md.
+
+- [Repository MIT License](LICENSE)
+- [Spine Animation Player Third-Party Notices](extensions/spine-viewer/THIRD_PARTY_NOTICES.md)
+- [Texture Packer Third-Party Notices](extensions/texture-packer/THIRD_PARTY_NOTICES.md)

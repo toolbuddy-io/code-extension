@@ -1,3 +1,4 @@
+/* Spine Player 3.7 runtime by Esoteric Software LLC. Licensed under the Spine Runtimes License (see LICENSE in this folder). Not covered by ToolBuddy's MIT licence. https://esotericsoftware.com/spine-runtimes-license */
 var __extends = (this && this.__extends) || (function () {
 	var extendStatics = Object.setPrototypeOf ||
 		({ __proto__: [] } instanceof Array && function (d, b) { d.__proto__ = b; }) ||

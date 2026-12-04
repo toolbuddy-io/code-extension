@@ -2,6 +2,8 @@
 
 Spine Animation Player brings Spine export preview directly into Visual Studio Code. It validates Spine bundle contents, resolves supported runtime assets, and opens an interactive player for animation and skin review.
 
+Not affiliated with or endorsed by Esoteric Software. Spine is a trademark of Esoteric Software LLC.
+
 ## Features
 
 - Folder context command in Explorer: `ToolBuddy: Open Spine Player`
@@ -87,5 +89,7 @@ Contributions are welcome. Please feel free to submit a Pull Request on GitHub:
 
 ## License
 
-This extension is licensed under the MIT License:  
-[https://github.com/toolbuddy-io/code-extension/blob/spine-viewer/spine-viewer/LICENSE](https://github.com/toolbuddy-io/code-extension/blob/spine-viewer/spine-viewer/LICENSE)
+ToolBuddy code is MIT licensed. Third-party components keep their own licences; see THIRD_PARTY_NOTICES.md. The bundled Spine Player runtime is © Esoteric Software LLC under the Spine Runtimes License.
+
+- [LICENSE](https://github.com/toolbuddy-io/code-extension/blob/master/extensions/spine-viewer/LICENSE)
+- [THIRD_PARTY_NOTICES.md](https://github.com/toolbuddy-io/code-extension/blob/master/extensions/spine-viewer/THIRD_PARTY_NOTICES.md)
