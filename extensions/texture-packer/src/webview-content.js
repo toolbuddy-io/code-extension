@@ -189,7 +189,8 @@ function buildWebviewHtml(webview, extensionUri, state) {
                 <label>
                   Engine
                   <select id="outputFormatSelect">
-                    <option value="cocos">Cocos</option>
+                    <option value="cocos">Cocos2d (.plist)</option>
+                    <option value="cocos-json">Cocos2d-JS (.json)</option>
                     <option value="unity">Unity</option>
                     <option value="phaser">Phaser</option>
                     <option value="css">CSS</option>

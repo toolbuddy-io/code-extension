@@ -5,9 +5,30 @@ const { parseXml } = require("./xml");
 const LIBGDX_KEY_REGEX = /^\s*(bounds|offsets|xy|size|orig|offset|rotate|index|format|filter|repeat|pma|scale)\s*:/;
 
 /**
+ * Cocos2d-JS JSON carries the plist dictionary: a `metadata` key (TexturePacker JSON uses
+ * `meta`) or frames whose rects are strings ("{{x,y},{w,h}}") or format 0 numeric fields.
+ * @param {object} parsed
+ * @returns {boolean}
+ */
+function isCocosJson(parsed) {
+  if (parsed.metadata && typeof parsed.metadata === "object") {
+    return true;
+  }
+  const first = Object.values(parsed.frames)[0];
+  if (!first || typeof first !== "object") {
+    return false;
+  }
+  return (
+    typeof first.frame === "string" ||
+    typeof first.textureRect === "string" ||
+    (first.frame === undefined && typeof first.x === "number" && typeof first.width === "number")
+  );
+}
+
+/**
  * Detect the format of an atlas text string.
  * @param {string} text
- * @returns {"libgdx" | "texturepacker-hash" | "texturepacker-array" | "sparrow-xml" | "cocos-plist" | null}
+ * @returns {"libgdx" | "texturepacker-hash" | "texturepacker-array" | "sparrow-xml" | "cocos-plist" | "cocos-json" | null}
  */
 function detectAtlasFormat(text) {
   if (typeof text !== "string") return null;
@@ -56,7 +77,7 @@ function detectAtlasFormat(text) {
           return "texturepacker-array";
         }
         if (parsed.frames && typeof parsed.frames === "object") {
-          return "texturepacker-hash";
+          return isCocosJson(parsed) ? "cocos-json" : "texturepacker-hash";
         }
       }
     } catch {

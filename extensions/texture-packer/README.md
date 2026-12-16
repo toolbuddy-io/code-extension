@@ -15,7 +15,7 @@ Texture Packer brings sprite atlas generation directly into Visual Studio Code. 
 - Scale options from `0.25` to `2.0`
 - Sprite controls for padding, extrude, trim, rotation, and identical-sprite detection
 - Multipack output using the ToolBuddy-refined packing flow
-- Export metadata targets: `Cocos`, `Unity`, `Phaser`, `CSS`, `Json`
+- Export metadata targets: `Cocos2d (.plist)`, `Cocos2d-JS (.json)`, `Unity`, `Phaser`, `CSS`, `Json`
 - Optional workflow to move selected sprites into a dedicated folder before export
 - Download flow with naming prompt and automatic parent-folder fallback
 
@@ -26,6 +26,14 @@ Texture Packer brings sprite atlas generation directly into Visual Studio Code. 
 3. Review scanned files and remove any item you do not want included.
 4. Configure layout, sprite, and output settings.
 5. Click `Download`, then choose the destination and file name.
+
+## Cocos2d-JS: unpack, edit, repack
+
+1. Right-click `sheet.png` (next to `sheet.plist` or `sheet.json`) and run `ToolBuddy: Unpack Sprite Sheet`; frames land in `sheet-frames/`.
+2. Add, replace or delete PNGs in `sheet-frames/`.
+3. Right-click `sheet-frames/`, run `ToolBuddy: Create Sprite Atlas`, choose `Cocos2d (.plist)` or `Cocos2d-JS (.json)` under Output, and download as `sheet`.
+
+Frame names keep their sub-folders (`hero/run_01.png`). If the original names had no `.png`, turn on `Remove File Extension` so the names match.
 
 ## Unpack Sprite Sheet
 
@@ -54,7 +62,7 @@ Extract individual PNG frames from an existing sprite sheet or atlas file:
 
 ## Notes
 
-- Atlas generation is powered by `free-tex-packer-core` with ToolBuddy-aligned refinement logic.
+- Atlas generation is powered by `@toolbuddyio/atlas` (`packSprites`): the same MaxRects packer as [toolbuddy.io/texturepacker](https://www.toolbuddy.io/texturepacker) and the `atlas pack` command line, so all three lay out the same sprites identically. `Padding` is the space around each sprite.
 - Sprite sheet unpacking and atlas parsing are powered by `@toolbuddyio/atlas`.
 - Generated atlas pages are tracked in `.toolbuddy-texture-packer.json` to prevent previously exported pages from being re-ingested on future scans.
 - Original product references: [ToolBuddy Texture Packer](https://www.toolbuddy.io/texturepacker) and [ToolBuddy Sprite Sheet Unpacker](https://www.toolbuddy.io/sprite-sheet-unpacker).

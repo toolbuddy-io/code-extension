@@ -1,6 +1,6 @@
 # @toolbuddyio/atlas
 
-Read, write and convert sprite atlases (libGDX/Spine `.atlas`, TexturePacker JSON, Sparrow/Starling XML, Cocos2d PLIST) and unpack sprite sheets into PNG frames, in Node.js or from the command line.
+Pack sprite folders into atlases; read, write and convert sprite atlases (libGDX/Spine `.atlas`, TexturePacker JSON, Sparrow/Starling XML, Cocos2d PLIST, Cocos2d-JS JSON); and unpack sprite sheets into PNG frames, in Node.js or from the command line. Unpack a sheet, add or edit frames, and repack it with the same frame names.
 
 Try it in the browser: [Sprite Sheet Unpacker](https://www.toolbuddy.io/sprite-sheet-unpacker) and [Texture Packer](https://www.toolbuddy.io/texturepacker).
 
@@ -29,7 +29,8 @@ Requires Node.js >= 18.
 | TexturePacker JSON Hash | Yes | Yes | `"texturepacker-hash"` | `frames` object keyed by frame name, `meta.image`, `meta.size` |
 | TexturePacker JSON Array | Yes | Yes | `"texturepacker-array"` | `frames` array with `filename` entries, `meta.image`, `meta.size` |
 | Sparrow / Starling XML | Yes | No | `"sparrow-xml"` | `<TextureAtlas>` / `<SubTexture>`, negative `frameX`/`frameY`, `rotated="true"` |
-| Cocos2d / TexturePacker PLIST | Yes | No | `"cocos-plist"` | Apple XML plist formats 2 & 3 (plus 0/1), `rotated` / `textureRotated` |
+| Cocos2d / TexturePacker PLIST | Yes | Yes | `"cocos-plist"` | Apple XML plist formats 2 & 3 (plus 0/1), `rotated` / `textureRotated`; writes format 3 |
+| Cocos2d-JS JSON | Yes | Yes | `"cocos-json"` | The plist `frames`/`metadata` dictionary as JSON, loaded with `cc.spriteFrameCache.addSpriteFrames("sheet.json")`; writes format 3 |
 | PNG sprite sheet | Input | Output | Magic bytes | Decoded and encoded with `pngjs` |
 | JPEG sprite sheet | Input | No | Magic bytes | Decoded with `jpeg-js`; unpacked frames are written as PNG |
 
@@ -37,11 +38,35 @@ Requires Node.js >= 18.
 
 ```sh
 atlas unpack <image> [--atlas <file>] [--out <dir>] [--grid <cols>x<rows> | --cell <w>x<h>] [--no-restore-trim]
-atlas convert <in> --to libgdx|json-hash|json-array [--out <file>]
+atlas pack <folder> [--format <format>] [--name <texture>] [--out <dir>] [--force]
+           [--size <w>x<h>] [--fixed-size] [--pot] [--square] [--no-multipack]
+           [--scale <n>] [--pixelated] [--shape-padding <px>] [--border-padding <px>] [--extrude <px>]
+           [--no-trim] [--trim-margin <px>] [--alpha-threshold <1-255>] [--no-rotation]
+           [--detect-identical] [--heuristic auto|bssf|baf|blsf|bl|cp] [--keep-transparent-color]
+           [--remove-extension] [--no-folder-names]
+atlas convert <in> --to libgdx|json-hash|json-array|cocos-plist|cocos-json [--out <file>]
 atlas info <file>
 atlas --help
 atlas --version
 ```
+
+### Pack, and the unpack -> edit -> repack loop
+
+`atlas pack` packs every PNG, JPEG and WebP under a folder (sub-folders become part of the frame name, e.g. `hero/run_01.png`) with the same MaxRects packer as the [ToolBuddy web Texture Packer](https://www.toolbuddy.io/texturepacker), ported line for line: for the same sprites and settings it places every frame in the same spot on the same page size. It tries six sprite orders against five heuristics (`bssf`, `baf`, `blsf`, `bl`, `cp`) and keeps the fewest, smallest pages.
+
+Settings: max size, fixed size, power of two, square, multipack, scale (smooth or pixelated), shape padding (around each sprite), border padding (around the page), extrude, trim with alpha threshold and trim margin, rotation, identical-sprite detection, heuristic, and clearing the colour of fully transparent pixels.
+
+Formats: `cocos-plist`, `cocos-json` (Cocos2d-JS), `json-hash`, `json-array`, `libgdx`, `unity` (`.tpsheet`), `phaser` (multi-atlas JSON), `css`. As on the web, `libgdx`, `unity` and `css` pack without rotation, and `css` without trim, because those formats cannot describe it. Defaults match the web tool: `json-hash`, max `2048x2048`, multipack on, scale `1`, shape padding `2`, rotation and trim on; the texture name is the folder name without a trailing `-frames`, and output goes to the folder's parent. Existing files are never overwritten without `--force`.
+
+```sh
+# A Cocos2d-JS sheet: sheet.png + sheet.plist
+atlas unpack sheet.png --atlas sheet.plist      # frames in ./sheet-frames/
+# ...add, replace or delete PNGs in sheet-frames/...
+atlas pack sheet-frames --format cocos-plist --remove-extension --force   # rewrites sheet.png + sheet.plist
+atlas pack sheet-frames --format cocos-json --remove-extension --force    # or sheet.png + sheet.json
+```
+
+Unpacked frames are always written as `.png` files. If the original frame names had no extension (`run_01` rather than `run_01.png`), pass `--remove-extension` so the repacked names match what the game asks for; leave it off when they did.
 
 ### CLI Examples
 
@@ -174,7 +199,7 @@ import {
 
 ### `detectAtlasFormat(text)`
 
-Detects the format of an atlas text string. Returns `"libgdx"`, `"texturepacker-hash"`, `"texturepacker-array"`, `"sparrow-xml"`, `"cocos-plist"`, or `null`.
+Detects the format of an atlas text string. Returns `"libgdx"`, `"texturepacker-hash"`, `"texturepacker-array"`, `"sparrow-xml"`, `"cocos-plist"`, `"cocos-json"`, or `null`. JSON with a `metadata` key or string rects (`"{{x,y},{w,h}}"`) is Cocos; JSON with `meta` and object rects is TexturePacker.
 
 ```js
 const format = detectAtlasFormat(atlasText);
@@ -232,6 +257,33 @@ Parses a Cocos2d / TexturePacker Apple XML `.plist` atlas string (formats 2 and 
 
 ```js
 const atlas = parseCocosPlist(plistText);
+```
+
+### `parseCocosJson(textOrObject)`
+
+Parses a Cocos2d-JS `.json` sprite-frame file (the plist dictionary stored as JSON, formats 0-3; `metadata.format` may be a number or a numeric string) into the normalized model.
+
+### `writeCocosPlist(atlas, options)` / `writeCocosJson(atlas, options)`
+
+Serialize one atlas page to a format 3 Cocos2d `.plist` or Cocos2d-JS `.json`. `spriteOffset` is written exactly (it can be `.5` for odd trims), `textureRect` carries the size on the page (swapped when rotated) and `spriteSize` the unrotated size, as Cocos2d-x and Cocos2d-JS read them. Multi-page atlases need `{ pageIndex }`; rotations of 90° or 180° CCW throw `ROTATION_NOT_REPRESENTABLE`.
+
+```js
+fs.writeFileSync("sheet.json", writeCocosJson(atlas));
+```
+
+### `packSprites(sprites, options)`
+
+Packs `[{ name, contents }]` (PNG and JPEG buffers; WebP when the optional `sharp` package is installed) where `name` is the frame name source such as `hero/run_01.png`. Resolves to `{ files: [{ name, buffer, isImage }], atlas }`: one PNG per page (`<textureName>.png`, or `<textureName>-1.png`, `-2`... when multipacked), the data file(s), and the normalized atlas model.
+
+`options` (defaults in `DEFAULT_PACK_OPTIONS`): `format`, `textureName`, `width`, `height`, `fixedSize`, `powerOfTwo`, `squareOnly`, `multipack`, `scale`, `scaleMode` (`"smooth"` or `"pixelated"`), `allowTrim`, `trimMargin`, `alphaThreshold` (1-255), `extrude`, `shapePadding`, `borderPadding`, `allowRotation`, `detectIdentical`, `heuristic` (`"auto"` or one of the five), `clearTransparentPixels`, `removeFileExtension`, `prependFolderName`. Errors carry `code`: `SPRITE_TOO_LARGE`, `PACK_FAILED`, `INVALID_IMAGE`, `INVALID_OPTION`.
+
+### `readSpriteFolder(folder, { exclude })`
+
+Collects the packable images under a folder as `packSprites` input, named by forward-slash relative path; skips `.git`, `.vscode` and `node_modules`.
+
+```js
+const { packSprites, readSpriteFolder } = require("@toolbuddyio/atlas");
+const { files } = await packSprites(await readSpriteFolder("sheet-frames"), { format: "cocos-json", textureName: "sheet" });
 ```
 
 ### `unpackAtlas(imageBuffer, regionsOrPage, options)`

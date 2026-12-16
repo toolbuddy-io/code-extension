@@ -11,19 +11,37 @@ const {
   writeTexturePackerJson,
   parseSparrowXml,
   parseCocosPlist,
+  parseCocosJson,
+  writeCocosPlist,
+  writeCocosJson,
   detectAtlasFormat,
   unpackAtlas,
-  detectSprites
+  detectSprites,
+  PACK_FORMATS,
+  packSprites,
+  readSpriteFolder
 } = require("../src/index");
 
-const HELP_TEXT = `atlas v${pkg.version} - Read, convert, and unpack sprite atlases
+const HELP_TEXT = `atlas v${pkg.version} - Pack, read, convert, and unpack sprite atlases
 
 Usage:
   atlas unpack <image> [--atlas <file>] [--out <dir>] [--grid <cols>x<rows> | --cell <w>x<h>] [--no-restore-trim]
-  atlas convert <in> --to libgdx|json-hash|json-array [--style 4.x|3.x] [--out <file>]
+  atlas convert <in> --to libgdx|json-hash|json-array|cocos-plist|cocos-json [--style 4.x|3.x] [--out <file>]
+  atlas pack <folder> [--format <format>] [--name <texture>] [--out <dir>] [--force]
+             [--size <w>x<h>] [--fixed-size] [--pot] [--square] [--no-multipack]
+             [--scale <n>] [--pixelated] [--shape-padding <px>] [--border-padding <px>] [--extrude <px>]
+             [--no-trim] [--trim-margin <px>] [--alpha-threshold <1-255>] [--no-rotation]
+             [--detect-identical] [--heuristic auto|bssf|baf|blsf|bl|cp] [--keep-transparent-color]
+             [--remove-extension] [--no-folder-names]
   atlas info <file>
   atlas --help
   atlas --version
+
+Pack formats: cocos-plist, cocos-json (Cocos2d-JS), json-hash, json-array, libgdx, unity, phaser, css
+Pack defaults (same as toolbuddy.io/texturepacker): json-hash, name = folder name without "-frames",
+out = the folder's parent, max 2048x2048, multipack, scale 1 smooth, shape padding 2, border padding 0,
+extrude 0, trim at alpha >= 1, rotation on, heuristic auto, transparent pixel colour cleared,
+folder names kept in frame names.
 
 Exit codes:
   0  Success
@@ -70,6 +88,9 @@ function parseAtlasByFormat(text, format) {
   }
   if (format === "cocos-plist") {
     return parseCocosPlist(text);
+  }
+  if (format === "cocos-json") {
+    return parseCocosJson(text);
   }
   throw new Error(
     "Unrecognized atlas format (expected libGDX .atlas, TexturePacker JSON, Sparrow/Starling XML, or Cocos2d PLIST)"
@@ -174,6 +195,8 @@ function runUnpack(args) {
   process.stdout.write(`Unpacked ${frames.length} frame(s) from ${imagePath} to ${targetOutDir}\n`);
 }
 
+const CONVERT_FORMATS = new Set(["libgdx", "json-hash", "json-array", "cocos-plist", "cocos-json"]);
+
 function runConvert(args) {
   let inPath = null;
   let toFormat = null;
@@ -201,10 +224,12 @@ function runConvert(args) {
     throw new UsageError("convert requires an <in> atlas file path");
   }
   if (!toFormat) {
-    throw new UsageError("convert requires --to libgdx|json-hash|json-array");
+    throw new UsageError("convert requires --to libgdx|json-hash|json-array|cocos-plist|cocos-json");
   }
-  if (toFormat !== "libgdx" && toFormat !== "json-hash" && toFormat !== "json-array") {
-    throw new UsageError(`Invalid --to format "${toFormat}"; expected libgdx, json-hash, or json-array`);
+  if (!CONVERT_FORMATS.has(toFormat)) {
+    throw new UsageError(
+      `Invalid --to format "${toFormat}"; expected libgdx, json-hash, json-array, cocos-plist, or cocos-json`
+    );
   }
   if (style !== "4.x" && style !== "3.x") {
     throw new UsageError(`Invalid --style "${style}"; expected 4.x or 3.x`);
@@ -219,8 +244,12 @@ function runConvert(args) {
     output = writeLibgdxAtlas(atlas, { style });
   } else if (toFormat === "json-hash") {
     output = writeTexturePackerJson(atlas, { layout: "hash" });
-  } else {
+  } else if (toFormat === "json-array") {
     output = writeTexturePackerJson(atlas, { layout: "array" });
+  } else if (toFormat === "cocos-plist") {
+    output = writeCocosPlist(atlas);
+  } else {
+    output = writeCocosJson(atlas);
   }
 
   if (outPath) {
@@ -230,6 +259,131 @@ function runConvert(args) {
   } else {
     process.stdout.write(output);
   }
+}
+
+function parseNumberFlag(raw, flagName, { min = 0, integer = false } = {}) {
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < min || (integer && !Number.isInteger(value))) {
+    throw new UsageError(`Invalid value "${raw}" for ${flagName}`);
+  }
+  return value;
+}
+
+async function runPack(args) {
+  let folder = null;
+  let outDir = null;
+  let force = false;
+  const options = { format: "json-hash" };
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--format") {
+      options.format = takeValue(args, i++, "--format");
+    } else if (arg === "--name") {
+      options.textureName = takeValue(args, i++, "--name");
+    } else if (arg === "--out") {
+      outDir = takeValue(args, i++, "--out");
+    } else if (arg === "--force") {
+      force = true;
+    } else if (arg === "--size") {
+      [options.width, options.height] = parseDimensions(takeValue(args, i++, "--size"), "--size");
+    } else if (arg === "--fixed-size") {
+      options.fixedSize = true;
+    } else if (arg === "--pot") {
+      options.powerOfTwo = true;
+    } else if (arg === "--scale") {
+      options.scale = parseNumberFlag(takeValue(args, i++, "--scale"), "--scale", { min: 0.01 });
+    } else if (arg === "--square") {
+      options.squareOnly = true;
+    } else if (arg === "--no-multipack") {
+      options.multipack = false;
+    } else if (arg === "--pixelated") {
+      options.scaleMode = "pixelated";
+    } else if (arg === "--heuristic") {
+      options.heuristic = takeValue(args, i++, "--heuristic");
+    } else if (arg === "--keep-transparent-color") {
+      options.clearTransparentPixels = false;
+    } else if (arg === "--shape-padding") {
+      options.shapePadding = parseNumberFlag(takeValue(args, i++, "--shape-padding"), "--shape-padding", {
+        integer: true
+      });
+    } else if (arg === "--border-padding") {
+      options.borderPadding = parseNumberFlag(takeValue(args, i++, "--border-padding"), "--border-padding", {
+        integer: true
+      });
+    } else if (arg === "--trim-margin") {
+      options.trimMargin = parseNumberFlag(takeValue(args, i++, "--trim-margin"), "--trim-margin", { integer: true });
+    } else if (arg === "--extrude") {
+      options.extrude = parseNumberFlag(takeValue(args, i++, "--extrude"), "--extrude", { integer: true });
+    } else if (arg === "--alpha-threshold") {
+      options.alphaThreshold = parseNumberFlag(takeValue(args, i++, "--alpha-threshold"), "--alpha-threshold", {
+        integer: true
+      });
+    } else if (arg === "--no-rotation") {
+      options.allowRotation = false;
+    } else if (arg === "--no-trim") {
+      options.allowTrim = false;
+    } else if (arg === "--detect-identical") {
+      options.detectIdentical = true;
+    } else if (arg === "--remove-extension") {
+      options.removeFileExtension = true;
+    } else if (arg === "--no-folder-names") {
+      options.prependFolderName = false;
+    } else if (arg.startsWith("-")) {
+      throw new UsageError(`Unknown option "${arg}" for pack`);
+    } else if (!folder) {
+      folder = arg;
+    } else {
+      throw new UsageError(`Unexpected positional argument "${arg}"`);
+    }
+  }
+
+  if (!folder) {
+    throw new UsageError("pack requires a <folder> of sprite images");
+  }
+  if (options.heuristic && !["auto", "bssf", "baf", "blsf", "bl", "cp"].includes(options.heuristic)) {
+    throw new UsageError(`Invalid --heuristic "${options.heuristic}"; expected auto, bssf, baf, blsf, bl, or cp`);
+  }
+  if (!PACK_FORMATS[options.format]) {
+    throw new UsageError(
+      `Invalid --format "${options.format}"; expected ${Object.keys(PACK_FORMATS).join(", ")}`
+    );
+  }
+  if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`Sprite folder not found: ${folder}`);
+  }
+
+  const resolvedFolder = path.resolve(folder);
+  const textureName =
+    options.textureName || path.basename(resolvedFolder).replace(/-frames$/i, "") || "spritesheet";
+  options.textureName = textureName;
+  const targetOutDir = path.resolve(outDir || path.dirname(resolvedFolder));
+
+  // When writing into the sprite folder itself, earlier pack output must not be packed again.
+  const outRel = path.relative(resolvedFolder, targetOutDir).split(path.sep).join("/");
+  const outInside = !outRel.startsWith("..") && !path.isAbsolute(outRel);
+  const outputImage = new RegExp(`^${textureName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(-\\d+)?\\.png$`, "i");
+  const sprites = await readSpriteFolder(resolvedFolder, {
+    exclude: (rel) =>
+      outInside && path.posix.dirname(rel) === (outRel || ".") && outputImage.test(path.posix.basename(rel))
+  });
+
+  const { files } = await packSprites(sprites, options);
+
+  const targets = files.map((file) => path.join(targetOutDir, file.name));
+  const existing = targets.filter((target) => fs.existsSync(target));
+  if (existing.length && !force) {
+    throw new Error(
+      `Refusing to overwrite ${existing.map((t) => path.relative(process.cwd(), t)).join(", ")}; pass --force to replace`
+    );
+  }
+  fs.mkdirSync(targetOutDir, { recursive: true });
+  files.forEach((file, index) => fs.writeFileSync(targets[index], file.buffer));
+
+  const pages = files.filter((file) => file.isImage).length;
+  process.stdout.write(
+    `Packed ${sprites.length} sprite(s) into ${pages} page(s) (${options.format}): ${files.map((f) => f.name).join(", ")} in ${targetOutDir}\n`
+  );
 }
 
 function runInfo(args) {
@@ -259,7 +413,7 @@ function runInfo(args) {
   process.stdout.write(`Regions: ${totalRegions}\n`);
 }
 
-function main() {
+async function main() {
   const argv = process.argv.slice(2);
   if (argv.length === 0) {
     process.stderr.write(HELP_TEXT);
@@ -285,6 +439,8 @@ function main() {
       runUnpack(rest);
     } else if (command === "convert") {
       runConvert(rest);
+    } else if (command === "pack") {
+      await runPack(rest);
     } else if (command === "info") {
       runInfo(rest);
     } else {

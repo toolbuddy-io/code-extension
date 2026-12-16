@@ -7,6 +7,9 @@ import {
   writeTexturePackerJson,
   parseSparrowXml,
   parseCocosPlist,
+  parseCocosJson,
+  writeCocosPlist,
+  writeCocosJson,
   detectAtlasFormat,
   unpackAtlas,
   detectSprites
@@ -20,6 +23,9 @@ describe("ESM import", () => {
     assert.equal(typeof writeTexturePackerJson, "function");
     assert.equal(typeof parseSparrowXml, "function");
     assert.equal(typeof parseCocosPlist, "function");
+    assert.equal(typeof parseCocosJson, "function");
+    assert.equal(typeof writeCocosPlist, "function");
+    assert.equal(typeof writeCocosJson, "function");
     assert.equal(typeof detectAtlasFormat, "function");
     assert.equal(typeof unpackAtlas, "function");
     assert.equal(typeof detectSprites, "function");

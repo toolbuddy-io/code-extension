@@ -1,6 +1,6 @@
 "use strict";
 
-const { createCodedError, normalizeRegion } = require("./model");
+const { createCodedError, normalizeAtlas, normalizeRegion } = require("./model");
 const { parseXml } = require("./xml");
 
 const NUM_RE = "([+-]?(?:\\d+\\.?\\d*|\\.\\d+))";
@@ -249,35 +249,25 @@ function parseCocosFrame(name, entry) {
 }
 
 /**
- * Parse a Cocos2d / TexturePacker Apple XML `.plist` atlas (formats 0-3)
+ * Convert a parsed Cocos frames/metadata document (from a .plist or a .json file)
  * into the normalized atlas model.
- * @param {string} text
+ * @param {any} doc
  * @returns {{ pages: object[] }}
  */
-function parseCocosPlist(text) {
-  const root = parseXml(text);
-  if (root.tag !== "plist") {
-    throw createCodedError(`Expected root <plist> element, got <${root.tag}>`, "INVALID_ATLAS");
-  }
-  if (root.children.length !== 1) {
-    throw createCodedError("Expected a single root value inside <plist>", "INVALID_ATLAS");
-  }
-
-  const doc = parsePlistValue(root.children[0]);
+function parseCocosDocument(doc) {
   if (!isPlainObject(doc) || !isPlainObject(doc.frames)) {
-    throw createCodedError("Cocos plist is missing a valid 'frames' dict", "INVALID_ATLAS");
+    throw createCodedError("Cocos atlas is missing a valid 'frames' dict", "INVALID_ATLAS");
   }
 
   const metadata = isPlainObject(doc.metadata) ? doc.metadata : {};
-  if (
-    metadata.format !== undefined &&
-    metadata.format !== 0 &&
-    metadata.format !== 1 &&
-    metadata.format !== 2 &&
-    metadata.format !== 3
-  ) {
+  // Cocos2d-JS accepts the format as a number or a numeric string.
+  const format =
+    typeof metadata.format === "string" && /^\d+$/.test(metadata.format.trim())
+      ? Number(metadata.format.trim())
+      : metadata.format;
+  if (format !== undefined && format !== 0 && format !== 1 && format !== 2 && format !== 3) {
     throw createCodedError(
-      `Unsupported Cocos plist format "${metadata.format}"; expected 0, 1, 2, or 3`,
+      `Unsupported Cocos atlas format "${metadata.format}"; expected 0, 1, 2, or 3`,
       "INVALID_ATLAS"
     );
   }
@@ -311,6 +301,159 @@ function parseCocosPlist(text) {
   };
 }
 
+/**
+ * Parse a Cocos2d / TexturePacker Apple XML `.plist` atlas (formats 0-3)
+ * into the normalized atlas model.
+ * @param {string} text
+ * @returns {{ pages: object[] }}
+ */
+function parseCocosPlist(text) {
+  const root = parseXml(text);
+  if (root.tag !== "plist") {
+    throw createCodedError(`Expected root <plist> element, got <${root.tag}>`, "INVALID_ATLAS");
+  }
+  if (root.children.length !== 1) {
+    throw createCodedError("Expected a single root value inside <plist>", "INVALID_ATLAS");
+  }
+  return parseCocosDocument(parsePlistValue(root.children[0]));
+}
+
+/**
+ * Parse a Cocos2d-JS `.json` sprite-frame file: the same `frames`/`metadata`
+ * dictionary as a `.plist` (formats 0-3), stored as JSON.
+ * @param {string | object} textOrObject
+ * @returns {{ pages: object[] }}
+ */
+function parseCocosJson(textOrObject) {
+  let doc = textOrObject;
+  if (typeof textOrObject === "string") {
+    try {
+      doc = JSON.parse(textOrObject);
+    } catch (err) {
+      throw createCodedError(`Invalid JSON in Cocos atlas: ${err.message}`, "INVALID_ATLAS");
+    }
+  }
+  return parseCocosDocument(doc);
+}
+
+/**
+ * Build the format 3 Cocos sprite-frame dictionary for one atlas page.
+ * textureRect carries the size the frame occupies on the page (swapped when rotated);
+ * engines read the unrotated size from spriteSize. spriteOffset is measured from the
+ * centre with y up, so it may be fractional (.5).
+ */
+function buildCocosDocument(atlas, options, writerName) {
+  const normalized = normalizeAtlas(atlas);
+  if (normalized.pages.length > 1 && options.pageIndex === undefined) {
+    throw createCodedError(
+      `${writerName} supports one page per file (atlas has ${normalized.pages.length} pages); pass { pageIndex } to select a page`,
+      "MULTI_PAGE_UNSUPPORTED"
+    );
+  }
+  const page = normalized.pages[options.pageIndex ?? 0] ?? { image: "", width: 0, height: 0, regions: [] };
+
+  const frames = {};
+  for (const r of page.regions) {
+    if (r.rotation === 90 || r.rotation === 180) {
+      throw createCodedError(
+        `Region "${r.name}" has rotation ${r.rotation}° CCW, which cannot be represented in a Cocos atlas (Cocos only supports 0° or 90° CW; re-pack the sheet to convert)`,
+        "ROTATION_NOT_REPRESENTABLE"
+      );
+    }
+    const rotated = r.rotation === 270;
+    const pageW = rotated ? r.height : r.width;
+    const pageH = rotated ? r.width : r.height;
+    const offsetX = r.offsetX + r.width / 2 - r.originalWidth / 2;
+    const offsetY = r.originalHeight / 2 - (r.offsetY + r.height / 2);
+    frames[r.name] = {
+      aliases: [],
+      spriteOffset: `{${offsetX === 0 ? 0 : offsetX},${offsetY === 0 ? 0 : offsetY}}`,
+      spriteSize: `{${r.width},${r.height}}`,
+      spriteSourceSize: `{${r.originalWidth},${r.originalHeight}}`,
+      textureRect: `{{${r.x},${r.y}},{${pageW},${pageH}}}`,
+      textureRotated: rotated
+    };
+  }
+
+  return {
+    frames,
+    metadata: {
+      format: 3,
+      pixelFormat: "RGBA8888",
+      premultiplyAlpha: false,
+      realTextureFileName: page.image,
+      size: `{${page.width},${page.height}}`,
+      textureFileName: page.image
+    }
+  };
+}
+
+function escapeXml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function plistValueLines(value, indent) {
+  const pad = "  ".repeat(indent);
+  if (typeof value === "boolean") {
+    return [`${pad}<${value}/>`];
+  }
+  if (typeof value === "number") {
+    return [`${pad}<integer>${value}</integer>`];
+  }
+  if (typeof value === "string") {
+    return [`${pad}<string>${escapeXml(value)}</string>`];
+  }
+  if (Array.isArray(value)) {
+    if (!value.length) {
+      return [`${pad}<array/>`];
+    }
+    return [`${pad}<array>`, ...value.flatMap((item) => plistValueLines(item, indent + 1)), `${pad}</array>`];
+  }
+  const lines = [`${pad}<dict>`];
+  for (const [key, child] of Object.entries(value)) {
+    lines.push(`${pad}  <key>${escapeXml(key)}</key>`, ...plistValueLines(child, indent + 1));
+  }
+  lines.push(`${pad}</dict>`);
+  return lines;
+}
+
+/**
+ * Serialize a normalized atlas page to a Cocos2d / Cocos2d-JS format 3 `.plist`.
+ * @param {object} atlas
+ * @param {{ pageIndex?: number }} [options]
+ * @returns {string}
+ */
+function writeCocosPlist(atlas, options = {}) {
+  const doc = buildCocosDocument(atlas, options, "Cocos plist");
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    ...plistValueLines(doc, 0),
+    "</plist>",
+    ""
+  ].join("\n");
+}
+
+/**
+ * Serialize a normalized atlas page to a Cocos2d-JS format 3 `.json` sprite-frame file,
+ * loadable with `cc.spriteFrameCache.addSpriteFrames("sheet.json")`.
+ * @param {object} atlas
+ * @param {{ pageIndex?: number }} [options]
+ * @returns {string}
+ */
+function writeCocosJson(atlas, options = {}) {
+  return JSON.stringify(buildCocosDocument(atlas, options, "Cocos JSON"), null, 2) + "\n";
+}
+
 module.exports = {
-  parseCocosPlist
+  parseCocosPlist,
+  parseCocosJson,
+  writeCocosPlist,
+  writeCocosJson
 };

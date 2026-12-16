@@ -16,12 +16,14 @@ const SOURCE_FOLDER_NAME = "sprites";
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 const SKIP_DIRECTORY_NAMES = new Set([".git", ".vscode", "node_modules"]);
 
-const OUTPUT_EXPORTERS = {
-  cocos: "Cocos2d",
-  unity: "Unity3D",
-  phaser: "Phaser3",
-  css: "Css",
-  json: "JsonHash",
+// Panel output choice -> @toolbuddyio/atlas pack format.
+const OUTPUT_FORMATS = {
+  cocos: "cocos-plist",
+  "cocos-json": "cocos-json",
+  unity: "unity",
+  phaser: "phaser",
+  css: "css",
+  json: "json-hash",
 };
 
 const DEFAULT_SETTINGS = {
@@ -50,7 +52,7 @@ module.exports = {
   DEFAULT_SETTINGS,
   IMAGE_EXTENSIONS,
   MANIFEST_FILE_NAME,
-  OUTPUT_EXPORTERS,
+  OUTPUT_FORMATS,
   SCALE_OPTIONS,
   SIZE_OPTIONS,
   SKIP_DIRECTORY_NAMES,
