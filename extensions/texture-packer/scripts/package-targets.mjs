@@ -40,7 +40,7 @@ function run(command, args, cwd, capture = false) {
   });
 }
 
-function isAtlasPublishedOnNpm(version = "0.2.0") {
+function isAtlasPublishedOnNpm(version) {
   try {
     const out = run("npm", ["view", `@toolbuddyio/atlas@${version}`, "version"], EXT_DIR, true);
     return out.trim() === version;
@@ -81,7 +81,6 @@ function verifyVsixContents(vsixPath, target) {
   const requiredPrefixes = [
     "extension/node_modules/sharp/",
     `extension/node_modules/@img/sharp-${target}`,
-    "extension/node_modules/free-tex-packer-core/",
     "extension/node_modules/@toolbuddyio/atlas/",
   ];
 
@@ -95,19 +94,22 @@ function verifyVsixContents(vsixPath, target) {
 
 async function main() {
   const rootPkg = JSON.parse(await fs.readFile(path.join(EXT_DIR, "package.json"), "utf8"));
-  const atlasVersionRange = rootPkg.dependencies?.["@toolbuddyio/atlas"] || "^0.2.0";
+  const atlasVersionRange = rootPkg.dependencies?.["@toolbuddyio/atlas"] || "^0.3.0";
 
   await fs.mkdir(DIST_VSIX_DIR, { recursive: true });
 
   let tempPackDir = null;
   let atlasTarballPath = null;
-  const published = isAtlasPublishedOnNpm("0.2.0");
+  const atlasLocalVersion = JSON.parse(
+    await fs.readFile(path.join(ATLAS_PKG_DIR, "package.json"), "utf8"),
+  ).version;
+  const published = isAtlasPublishedOnNpm(atlasLocalVersion);
 
   if (published) {
-    console.log("Found @toolbuddyio/atlas@0.2.0 on npm; using published range", atlasVersionRange);
+    console.log(`Found @toolbuddyio/atlas@${atlasLocalVersion} on npm; using published range`, atlasVersionRange);
   } else {
     tempPackDir = await fs.mkdtemp(path.join(os.tmpdir(), "tb-atlas-pack-"));
-    console.log("@toolbuddyio/atlas@0.2.0 not on npm yet; packing local ./packages/atlas...");
+    console.log(`@toolbuddyio/atlas@${atlasLocalVersion} not on npm yet; packing local ./packages/atlas...`);
     const packedName = run(
       "npm",
       ["pack", ATLAS_PKG_DIR, "--pack-destination", tempPackDir],
@@ -151,7 +153,7 @@ async function main() {
 
         if (atlasTarballPath) {
           // Restore clean semver range in packaged manifest after installing local tarball.
-          tempPkg.dependencies["@toolbuddyio/atlas"] = "^0.2.0";
+          tempPkg.dependencies["@toolbuddyio/atlas"] = atlasVersionRange;
           await fs.writeFile(tempPkgPath, JSON.stringify(tempPkg, null, 2) + "\n", "utf8");
         }
 

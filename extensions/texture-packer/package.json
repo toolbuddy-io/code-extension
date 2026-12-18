@@ -3,7 +3,7 @@
   "displayName": "Texture Packer",
   "description": "Create sprite atlases from nested image folders inside VS Code.",
   "icon": "assets/toolbuddy-icon.png",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "toolbuddy",
   "engines": {
     "vscode": "^1.90.0"
@@ -56,8 +56,7 @@
     "package:targets": "node scripts/package-targets.mjs"
   },
   "dependencies": {
-    "@toolbuddyio/atlas": "^0.2.0",
-    "free-tex-packer-core": "^0.3.5",
+    "@toolbuddyio/atlas": "^0.3.0",
     "sharp": "^0.35.3"
   },
   "devDependencies": {

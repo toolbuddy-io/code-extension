@@ -2,6 +2,19 @@
 
 All notable changes to `@toolbuddyio/atlas` will be documented in this file.
 
+## 0.3.0 - 2026-12-16
+
+### Added
+
+- `packSprites` and `readSpriteFolder`: pack PNG/JPEG (and WebP with the optional `sharp`) into atlas pages with the ToolBuddy web Texture Packer's MaxRects packer, ported line for line so the same sprites and settings give the same layout (checked against a fixture taken from the web packer). Settings: max/fixed size, power of two, square, multipack, scale (smooth/pixelated), shape and border padding, extrude, trim with alpha threshold and margin, rotation, identical-sprite detection, heuristic, transparent-pixel colour clearing. Outputs `cocos-plist`, `cocos-json`, `json-hash`, `json-array`, `libgdx`, `unity`, `phaser` and `css`.
+- `atlas pack <folder>` CLI command with the same settings; default output goes next to the folder and existing files are only replaced with `--force`. Together with `atlas unpack` this gives an unpack -> edit -> repack loop that keeps frame names.
+- `writeCocosPlist` and `writeCocosJson` (format 3), and `parseCocosJson` for Cocos2d-JS `.json` sprite-frame files.
+- `detectAtlasFormat` returns `"cocos-json"`; `atlas convert --to cocos-plist|cocos-json`; `info`, `unpack` and `convert` accept Cocos2d-JS JSON.
+
+### Changed
+
+- `sharp` is an optional peer dependency, used only to decode WebP sprites. No other new dependencies.
+
 ## 0.2.0 - 2026-12-04
 
 ### Added

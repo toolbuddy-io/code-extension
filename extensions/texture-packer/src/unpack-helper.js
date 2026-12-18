@@ -5,6 +5,7 @@ const path = require("node:path");
 const {
   detectAtlasFormat,
   detectSprites,
+  parseCocosJson,
   parseCocosPlist,
   parseLibgdxAtlas,
   parseSparrowXml,
@@ -163,7 +164,7 @@ function parseAtlasText(atlasText, filePathHint) {
   const format = detectAtlasFormat(atlasText);
   if (!format) {
     throw new Error(
-      `Unreadable or unrecognized atlas file${label}. Supported formats: libGDX (.atlas), TexturePacker (.json), Sparrow/Starling (.xml), Cocos2d (.plist).`,
+      `Unreadable or unrecognized atlas file${label}. Supported formats: libGDX (.atlas), TexturePacker (.json), Sparrow/Starling (.xml), Cocos2d (.plist), Cocos2d-JS (.json).`,
     );
   }
 
@@ -177,6 +178,8 @@ function parseAtlasText(atlasText, filePathHint) {
       atlas = parseSparrowXml(atlasText);
     } else if (format === "cocos-plist") {
       atlas = parseCocosPlist(atlasText);
+    } else if (format === "cocos-json") {
+      atlas = parseCocosJson(atlasText);
     } else {
       throw new Error(`Unsupported atlas format "${format}".`);
     }

@@ -2,6 +2,20 @@
 
 All notable changes to the **Texture Packer** VS Code extension are documented in this file.
 
+## [0.3.0] - 2026-12-16
+
+### Added
+
+- `Cocos2d-JS (.json)` output: format 3 sprite frames loadable with `cc.spriteFrameCache.addSpriteFrames("sheet.json")`.
+- Unpack Sprite Sheet reads Cocos2d-JS `.json` sprite-frame files, so a Cocos sheet can be unpacked, edited and repacked in either format.
+
+### Changed
+
+- `Cocos` output is now `Cocos2d (.plist)` in format 3, written by `@toolbuddyio/atlas` with exact trim offsets.
+- Packing moved into `@toolbuddyio/atlas` 0.3.0 (`packSprites`), the ToolBuddy web Texture Packer's MaxRects packer: the extension, the `atlas pack` CLI and toolbuddy.io/texturepacker now lay out sprites identically. `free-tex-packer-core` (and with it `jimp` and `tinify`) is no longer bundled.
+- `Padding` now means space around each sprite, as on the web (the gap between two sprites is twice the value).
+- `npm run package:targets` packs the local `@toolbuddyio/atlas` when its version is not yet on npm.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

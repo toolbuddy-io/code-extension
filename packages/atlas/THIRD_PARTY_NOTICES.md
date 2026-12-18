@@ -18,3 +18,11 @@
 - License: BSD-3-Clause
 - Copyright:
   - `Copyright (c) 2014, Eugene Ware`
+
+## sharp (Apache-2.0), optional
+
+- Package: `sharp` (optional peer dependency, `>=0.33.0`); not installed with this package. When the user installs it, `packSprites` uses it only to decode WebP sprites.
+- Homepage: https://sharp.pixelplumbing.com
+- License: Apache-2.0; its prebuilt `libvips` binaries are LGPL-3.0-or-later.
+
+The MaxRects packer is ToolBuddy's own code, ported from the ToolBuddy web Texture Packer.

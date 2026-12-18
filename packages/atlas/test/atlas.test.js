@@ -16,6 +16,10 @@ const {
   writeTexturePackerJson,
   parseSparrowXml,
   parseCocosPlist,
+  parseCocosJson,
+  writeCocosPlist,
+  writeCocosJson,
+  packSprites,
   detectAtlasFormat,
   unpackAtlas,
   detectSprites
@@ -1224,6 +1228,259 @@ describe("Cocos2d / TexturePacker PLIST parser", () => {
     assert.equal(parsed0.pages[0].regions[0].offsetX, 1);
     assert.equal(parsed0.pages[0].regions[0].offsetY, 1);
     assert.equal(parsed0.pages[0].regions[0].trimmed, true);
+  });
+});
+
+describe("Cocos2d / Cocos2d-JS writers and JSON parser", () => {
+  // Mirror of cocos2d-js v3 cc.spriteFrameCache._parseFrameConfig for format 3.
+  function cocosEngineFrame(entry) {
+    const nums = (raw) => raw.match(/[-+]?\d*\.?\d+/g).map(Number);
+    const [rx, ry] = nums(entry.textureRect);
+    const [sw, sh] = nums(entry.spriteSize);
+    const [ox, oy] = nums(entry.spriteOffset);
+    const [w, h] = nums(entry.spriteSourceSize);
+    return { rect: [rx, ry, sw, sh], rotated: entry.textureRotated, offset: [ox, oy], size: [w, h] };
+  }
+
+  it("writes format 3 plist and JSON that read back to the same model and pixels", () => {
+    const { sheetBuf, plist3Text, originals } = createSyntheticPageForXmlAndPlist();
+    const source = parseCocosPlist(plist3Text);
+
+    const plistOut = writeCocosPlist(source);
+    assert.equal(detectAtlasFormat(plistOut), "cocos-plist");
+    assert.deepStrictEqual(parseCocosPlist(plistOut), source);
+
+    const jsonOut = writeCocosJson(source);
+    assert.equal(detectAtlasFormat(jsonOut), "cocos-json");
+    const fromJson = parseCocosJson(jsonOut);
+    assert.deepStrictEqual(fromJson, source);
+
+    for (const f of unpackAtlas(sheetBuf, fromJson.pages[0])) {
+      assert.deepStrictEqual(
+        Buffer.from(PNG.sync.read(f.png).data),
+        Buffer.from(originals[f.name].data),
+        `pixel mismatch for Cocos JSON frame "${f.name}"`
+      );
+    }
+  });
+
+  it("matches what the Cocos2d-JS engine reads from the ToolBuddy web exporter", () => {
+    const { plist3Text } = createSyntheticPageForXmlAndPlist();
+    const source = parseCocosPlist(plist3Text);
+    const doc = JSON.parse(writeCocosJson(source));
+
+    assert.equal(doc.metadata.format, 3);
+    assert.equal(doc.metadata.textureFileName, "sheet.png");
+    assert.equal(doc.metadata.size, "{32,16}");
+    assert.deepStrictEqual(cocosEngineFrame(doc.frames.rotated_trimmed), {
+      rect: [24, 4, 3, 5],
+      rotated: true,
+      offset: [-0.5, 0.5],
+      size: [8, 8]
+    });
+    assert.deepStrictEqual(cocosEngineFrame(doc.frames.trimmed), {
+      rect: [8, 2, 4, 3],
+      rotated: false,
+      offset: [0, -1],
+      size: [8, 7]
+    });
+    assert.equal(doc.frames.rotated.textureRect, "{{16,4},{5,3}}");
+
+    // Plist carries the same values for the engine.
+    const plistFrames = parseCocosPlist(writeCocosPlist(source)).pages[0].regions;
+    assert.deepStrictEqual(plistFrames, source.pages[0].regions);
+  });
+
+  it("reads Cocos JSON with a string format and keeps TexturePacker JSON detection", () => {
+    const json = JSON.stringify({
+      frames: {
+        "hero/run_01.png": {
+          frame: "{{2,4},{6,8}}",
+          offset: "{1,-1}",
+          rotated: false,
+          sourceSize: "{10,12}"
+        }
+      },
+      metadata: { format: "2", textureFileName: "hero.png", size: "{64,64}" }
+    });
+    assert.equal(detectAtlasFormat(json), "cocos-json");
+    const region = parseCocosJson(json).pages[0].regions[0];
+    assert.equal(region.name, "hero/run_01.png");
+    // (10 - 6)/2 + 1 = 3; (12 - 8)/2 - (-1) = 3
+    assert.equal(region.offsetX, 3);
+    assert.equal(region.offsetY, 3);
+
+    const tp = writeTexturePackerJson(parseCocosJson(json));
+    assert.equal(detectAtlasFormat(tp), "texturepacker-hash");
+  });
+
+  it("rejects multi-page atlases without pageIndex and unsupported rotations", () => {
+    const page = (image) => ({ image, width: 8, height: 8, regions: [{ name: "a", x: 0, y: 0, width: 2, height: 2 }] });
+    const atlas = { pages: [page("p1.png"), page("p2.png")] };
+    assert.throws(() => writeCocosJson(atlas), (err) => err.code === "MULTI_PAGE_UNSUPPORTED");
+    assert.match(writeCocosPlist(atlas, { pageIndex: 1 }), /<string>p2\.png<\/string>/);
+
+    const rotated90 = { pages: [{ image: "r.png", width: 8, height: 8, regions: [{ name: "a", width: 2, height: 2, rotation: 90 }] }] };
+    assert.throws(() => writeCocosPlist(rotated90), (err) => err.code === "ROTATION_NOT_REPRESENTABLE");
+  });
+});
+
+describe("packSprites", () => {
+  // Same generator as the parity script that produced fixtures/web-packer-layouts.json from the
+  // ToolBuddy web packer (lib/texturepacker.ts packTextureAtlases).
+  function makeParitySprites() {
+    let seed = 7;
+    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    return Array.from({ length: 60 }, (_, i) => {
+      const w = 4 + Math.floor(rand() * 90);
+      const h = 4 + Math.floor(rand() * 90);
+      const png = new PNG({ width: w, height: h });
+      const l = Math.floor((rand() * w) / 3);
+      const t = Math.floor((rand() * h) / 3);
+      const r = w - 1 - Math.floor((rand() * w) / 3);
+      const b = h - 1 - Math.floor((rand() * h) / 3);
+      for (let y = t; y <= b; y++) {
+        for (let x = l; x <= r; x++) {
+          const k = (y * w + x) * 4;
+          png.data[k] = (x * 7 + i) & 255;
+          png.data[k + 1] = y & 255;
+          png.data[k + 2] = i & 255;
+          png.data[k + 3] = 255;
+        }
+      }
+      return { name: `s${String(i).padStart(3, "0")}.png`, contents: PNG.sync.write(png), png };
+    });
+  }
+
+  it("lays sprites out exactly like the ToolBuddy web Texture Packer", async () => {
+    const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/web-packer-layouts.json"), "utf8"));
+    const sprites = makeParitySprites();
+    for (const { label, options, pages } of fixture) {
+      const { atlas } = await packSprites(sprites, options);
+      const got = atlas.pages.map((p) => ({
+        w: p.width,
+        h: p.height,
+        frames: Object.fromEntries(
+          p.regions.map((r) => [
+            r.name,
+            r.rotation === 270 ? [r.x, r.y, r.height, r.width, true] : [r.x, r.y, r.width, r.height, false]
+          ])
+        )
+      }));
+      assert.deepStrictEqual(got, pages, `layout differs from the web packer for "${label}"`);
+    }
+  });
+
+  it("renders every page pixel-exact across multipack, rotation, trim and extrude", async () => {
+    const sprites = makeParitySprites();
+    const originals = Object.fromEntries(sprites.map((s) => [s.name, s.png]));
+    const { files, atlas } = await packSprites(sprites, {
+      format: "json-hash",
+      width: 128,
+      height: 128,
+      extrude: 1,
+      textureName: "multi"
+    });
+    assert.ok(atlas.pages.length > 1);
+    assert.ok(atlas.pages.some((p) => p.regions.some((r) => r.rotation === 270)));
+    assert.deepStrictEqual(
+      files.map((f) => f.name).slice(0, 4),
+      ["multi-1.png", "multi-1.json", "multi-2.png", "multi-2.json"]
+    );
+    for (const page of atlas.pages) {
+      const image = files.find((f) => f.name === page.image).buffer;
+      for (const frame of unpackAtlas(image, page)) {
+        assert.deepStrictEqual(
+          Buffer.from(PNG.sync.read(frame.png).data),
+          Buffer.from(originals[frame.name].data),
+          `pixel mismatch for "${frame.name}"`
+        );
+      }
+    }
+    // Extrude repeats the edge: the pixel left of a frame equals the frame's first column.
+    const page = atlas.pages[0];
+    const sheet = PNG.sync.read(files.find((f) => f.name === page.image).buffer);
+    const r = page.regions[0];
+    const at = (x, y) => Array.from(sheet.data.subarray((y * sheet.width + x) * 4, (y * sheet.width + x) * 4 + 4));
+    assert.deepStrictEqual(at(r.x - 1, r.y), at(r.x, r.y));
+  });
+
+  it("aliases identical sprites, keeps CSS untrimmed and unrotated, and rejects oversize sprites", async () => {
+    const [a] = makeParitySprites();
+    const twin = { name: "copy/twin.png", contents: a.contents };
+    const { atlas } = await packSprites([a, twin], { detectIdentical: true });
+    const [r1, r2] = atlas.pages[0].regions;
+    assert.equal(r2.name, "copy/twin.png");
+    assert.deepStrictEqual([r1.x, r1.y], [r2.x, r2.y]);
+
+    const css = await packSprites(makeParitySprites(), { format: "css", textureName: "ui" });
+    assert.deepStrictEqual(css.files.map((f) => f.name), ["ui.png", "ui.css"]);
+    assert.ok(css.atlas.pages[0].regions.every((r) => r.rotation === 0 && !r.trimmed));
+
+    await assert.rejects(
+      packSprites([a], { width: 8, height: 8 }),
+      (err) => err.code === "SPRITE_TOO_LARGE"
+    );
+    await assert.rejects(packSprites([{ name: "a.gif", contents: Buffer.alloc(4) }]), (err) => err.code === "INVALID_IMAGE");
+  });
+});
+
+describe("CLI atlas pack", () => {
+  it("round-trips a Cocos sheet: unpack, add a frame, repack as Cocos2d-JS JSON and plist", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "toolbuddy-atlas-pack-"));
+    try {
+      const { sheetBuf, plist3Text, originals } = createSyntheticPageForXmlAndPlist();
+      fs.writeFileSync(path.join(tmpDir, "sheet.png"), sheetBuf);
+      fs.writeFileSync(path.join(tmpDir, "sheet.plist"), plist3Text);
+
+      const run = (...args) => spawnSync(process.execPath, [CLI_PATH, ...args], { encoding: "utf8" });
+
+      const unpacked = run("unpack", path.join(tmpDir, "sheet.png"), "--atlas", path.join(tmpDir, "sheet.plist"));
+      assert.equal(unpacked.status, 0, unpacked.stderr);
+      const framesDir = path.join(tmpDir, "sheet-frames");
+
+      // Add a new frame in a sub-folder, as a user would before repacking.
+      const added = createAsymmetricSprite3x5();
+      fs.mkdirSync(path.join(framesDir, "fx"));
+      fs.writeFileSync(path.join(framesDir, "fx", "spark.png"), encodePng(added));
+      const expected = { ...originals, "fx/spark": added };
+
+      // Refuses to overwrite the original sheet without --force.
+      const refused = run("pack", framesDir, "--format", "cocos-plist");
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /--force/);
+
+      for (const [format, ext, parse] of [
+        ["cocos-json", "json", parseCocosJson],
+        ["cocos-plist", "plist", parseCocosPlist]
+      ]) {
+        const packed = run("pack", framesDir, "--format", format, "--remove-extension", "--shape-padding", "1", "--force");
+        assert.equal(packed.status, 0, packed.stderr);
+
+        const dataText = fs.readFileSync(path.join(tmpDir, `sheet.${ext}`), "utf8");
+        assert.equal(detectAtlasFormat(dataText), `cocos-${ext}`);
+        const atlas = parse(dataText);
+        assert.equal(atlas.pages[0].image, "sheet.png");
+        assert.deepStrictEqual(
+          atlas.pages[0].regions.map((r) => r.name).sort(),
+          Object.keys(expected).sort()
+        );
+
+        const frames = unpackAtlas(fs.readFileSync(path.join(tmpDir, "sheet.png")), atlas.pages[0]);
+        for (const f of frames) {
+          assert.deepStrictEqual(
+            Buffer.from(PNG.sync.read(f.png).data),
+            Buffer.from(expected[f.name].data),
+            `pixel mismatch for repacked ${format} frame "${f.name}"`
+          );
+        }
+      }
+
+      const badFormat = run("pack", framesDir, "--format", "nope");
+      assert.equal(badFormat.status, 2);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
 
